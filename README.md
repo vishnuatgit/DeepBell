@@ -107,6 +107,41 @@ Parameters:
 
 Reading the numbers: the sample sizes are modest (20 jitter streams, 30 runs per fault), so "0 false incidents in 3.3 simulated hours" is evidence, not a guarantee. Detection time is the same 4 s in every run (the two samples needed to open, 2 s apart) because the synthetic faults are well above the thresholds and the detector is deterministic; faults near the 15-point CPU or 30 MB memory thresholds would be slower or missed.
 
+**CI gate.** `tests/test_benchmark.py::test_detection_regression_gate` runs the same benchmark on a smaller sample (6 jitter runs of 10 simulated minutes, 15 runs per fault, seeds 0 to 5 and 0 to 14) on every push, and fails the build if any jitter-only run opens an incident, if any injected fault is not detected, if the slowest detection takes more than 60 s, or if any incident takes more than 60 s to close after the fault is released. The thresholds are the ones in the table above (0 false incidents, 100 % detected and closed, 4 s and 6 s observed), so a change to the detector settings that makes it noisier or blinder breaks CI. It takes about 11 s on its own (about 28 s under `pytest --cov`). As checks that the gate bites: with `CPU_MIN_DELTA` set to 95 the CPU spikes were detected 0 times out of 3, and with `OPEN_AFTER` set to 1 five-minute jitter runs opened 12 false incidents in 3 runs. The gate runs on the same synthetic streams as the benchmark, so it guards the detector's logic, not its behaviour on real telemetry.
+
+## Report evaluation
+
+The benchmark says nothing about the reports. `target_app/report_eval.py` is a deterministic checker (no model, no network) that compares a report with the incident record it was written from: the incident, its timeline, its times to detect and recover, and the telemetry window. Checks, each pass or fail per report:
+
+| Check | A report fails if |
+|---|---|
+| sections | a section its writer promises is missing (template: Summary, Likely cause, Recommended actions; Gemini: the five sections the prompt asks for) |
+| incident | the incident type is not named, or a `#id` is not the incident's id |
+| fault | the timeline has an injected fault and the report never mentions a fault |
+| times | a timestamp or clock time is not one of the record's times |
+| durations | a duration is not the time to detect or recover, an interval between the incident's own times, or a duration in the record; "time to detect/recover" must equal the record |
+| metrics | a value with `%` or `MB` is not a telemetry value, a min, mean or max, a spread of them, or a number in the record |
+| numbers | any other number is not in the record or derived from it (integers 0 to 10 are always allowed) |
+
+The module docstring lists the exact rules. The tests (`tests/test_report_eval.py`) also check that each kind of error is caught, by editing a known-good report (a wrong time to detect, a shifted timestamp, an invented memory value, an invented count, a dropped section, a wrong incident type or id) and a Gemini-style report.
+
+Template reports for 30 simulated incidents (10 each of CPU spike, memory leak and database corruption; the CPU and memory ones come from the benchmark's real `Detector`, seeds 0 to 9), including the timeline and measured times that a download appends. Command: `.venv/Scripts/python target_app/report_eval.py`, run on 2026-11-29. It runs in CI and the build fails below 100 %.
+
+| Check | Passed | Rate |
+|---|---|---|
+| sections | 30/30 | 100.0% |
+| incident | 30/30 | 100.0% |
+| fault | 30/30 | 100.0% |
+| times | 30/30 | 100.0% |
+| durations | 30/30 | 100.0% |
+| metrics | 30/30 | 100.0% |
+| numbers | 30/30 | 100.0% |
+| all checks on one report | 30/30 | 100.0% |
+
+To score Gemini reports, which is not part of CI, set `GOOGLE_API_KEY` in your own shell and run `.venv/Scripts/python target_app/report_eval.py --gemini 6`. It generates that many reports with the app's real prompt for simulated incidents and prints the pass rate per check and each failure. **There are no Gemini results in this README:** the command was written and tested for its no-key path only, because no API key was used when this was added.
+
+Limitations: the template is generated from the same record the checker reads, so 100 % there shows the checker and the template agree and that regressions are caught, not that the template is wise. The checks test whether stated facts are supported, not whether the analysis is good, and a report can pass while being unhelpful. Numbers from 0 to 10 are not checked, so an invented small count passes. The incidents are simulated, with sub-minute timelines and a fixed 15-sample window, and the telemetry window the checker uses is the one the report was given. Prose such as "95th percentile" or "30 s" quoted from general knowledge fails the numbers and durations checks even when it is harmless, which will make the Gemini pass rate look lower than the reports deserve.
+
 ## Safety in public demo mode
 
 Set `PUBLIC_DEMO=1` (the Render Blueprint does) when the app is reachable by anyone:
@@ -114,6 +149,8 @@ Set `PUBLIC_DEMO=1` (the Render Blueprint does) when the app is reachable by any
 - `POST /api/settings/apikey` and the crash fault return 403, the Settings view is hidden, and no `.env` file is read. The app never writes `.env` in any mode.
 - The guided demo runs in a server thread, one run at a time, with a 20 s cooldown after each run. A second visitor watches the run in progress instead of starting another, and a closed browser tab cannot leave a fault behind. If another visitor's leak or corruption is still in place after 15 s, the demo clears it (anyone can, from the Chaos Lab or the Time Machine) and says so.
 - Leaked memory is released automatically after 5 minutes.
+- Gemini-written reports are limited to one every 30 s and 30 per UTC day (`DEEPBELL_AI_REPORTS_PER_DAY`), because every visitor shares the one key. Past a limit the report is written from the template and says why. The count is kept in memory, so a restart resets it.
+- Every response carries a Content-Security-Policy (scripts only from the app and two pinned, integrity-checked jsDelivr files; no inline script or style), `frame-ancestors 'none'`, `nosniff`, a referrer policy and, over HTTPS, HSTS. The interactive docs at `/docs` use a looser policy. See [SECURITY.md](SECURITY.md) for how to report a problem.
 
 The caps and cooldowns apply in every mode:
 
@@ -174,7 +211,7 @@ ruff check . && ruff format --check .
 pytest --cov=target_app
 ```
 
-144 tests. They use temporary directories, disable the background threads (or drive them with a fake clock) and replace the Gemini call with stubs, so they never touch the network. They cover the detector (jitter, spikes, held leaks, baseline refresh, warm-up), incident timelines and measured times, the live pipeline through a whole incident (and a new fault right after one resolves), the incident statistics, report sources, wording per fault kind, linking and download, the guided demo end to end (with a fast fake watchdog), the status strip, snapshots (readability, contents, freshness) and rollback, corruption detection, public demo mode, fault caps, cooldowns and auto-release, the alert rules (validation, the pending, firing and resolved states with a fake clock, webhook limits), the likely-cause rules and the merged timeline, the `/metrics` output and the monitoring files, the OpenAPI tags and the main API endpoints. CI runs them on Python 3.11 and 3.12, lints with ruff, and builds and smoke-tests the Docker image.
+182 tests (about 50 s without coverage). They use temporary directories, disable the background threads (or drive them with a fake clock) and replace the Gemini call with stubs, so they never touch the network. They cover the detector (jitter, spikes, held leaks, baseline refresh, warm-up), incident timelines and measured times, the live pipeline through a whole incident (and a new fault right after one resolves), the incident statistics, report sources, wording per fault kind, linking and download, the guided demo end to end (with a fast fake watchdog), the status strip, snapshots (readability, contents, freshness) and rollback, corruption detection, public demo mode, fault caps, cooldowns and auto-release, the alert rules (validation, the pending, firing and resolved states with a fake clock, webhook limits), the likely-cause rules and the merged timeline, the `/metrics` output and the monitoring files, the OpenAPI tags and the main API endpoints. They also include the detection regression gate (about 11 s), the report faithfulness checker and its error-catching tests, the security headers and the Gemini report limits. CI runs them on Python 3.11 and 3.12, lints with ruff, runs `pip-audit` on the runtime requirements, and builds and smoke-tests the Docker image. A browser check of the Content-Security-Policy (headless Edge over the DevTools protocol: every view, the guided demo, report rendering, no violations or console errors) was run by hand and is not part of CI.
 
 ## Deploy on Render
 
@@ -201,6 +238,7 @@ All variables are optional. See `.env.example`.
 | `DEEPBELL_REPORTS_DIR` | `reports/` | Folder for incident reports. |
 | `DEEPBELL_ENV_FILE` | `.env` | Settings file read at startup on local runs (never in public demo mode). |
 | `DEEPBELL_SEED` | `1` | Set to `0` to skip the startup seed data. |
+| `DEEPBELL_AI_REPORTS_PER_DAY` | `30` | Public demo only: how many Gemini reports are written per UTC day before reports fall back to the template. |
 | `DEEPBELL_ALERT_WEBHOOK_URL` | empty | Slack or Discord style incoming-webhook URL for alert notifications. Without it alerts are only shown in the UI and logged. Treat it as a secret: set it in the host's environment, never commit it. |
 | `DEEPBELL_ALERT_RULES_FILE` | `target_app/alert_rules.json` | Alert rules file to load instead of the shipped one. |
 | `DEEPBELL_CPU_CORES` | detected | CPU cores available to the app, used to scale CPU %. Read from the container's cgroup quota when unset. |
@@ -233,7 +271,8 @@ DeepBell/
 │   │   ├── metrics.py       # Prometheus metrics served at /metrics
 │   │   ├── reports.py       # Template reports and the report files
 │   │   ├── llm.py           # Gemini via LangChain: key lookup, lazy load, AI reports
-│   │   ├── rca.py           # Writes a report in the background (Gemini or template)
+│   │   ├── rca.py           # Writes a report in the background (Gemini or template); public demo AI limits
+│   │   ├── security.py      # Security-headers middleware and the Content-Security-Policy
 │   │   ├── chaos.py         # Chaos Lab faults with caps and shared cooldowns
 │   │   ├── demo.py          # The guided demo scenario
 │   │   ├── overview.py      # Status strip, live pipeline and incident stats
@@ -243,11 +282,14 @@ DeepBell/
 │   │   └── routes/          # One APIRouter per area: pages, transactions, status,
 │   │                        #   alerts, metrics, incidents, reports, snapshots, settings,
 │   │                        #   demo, chaos
+│   ├── benchmark_detection.py # Reliability benchmark (also the CI regression gate)
+│   ├── report_eval.py       # Report faithfulness checker (`--gemini N` for a local Gemini run)
 │   ├── requirements.txt     # Pinned runtime dependencies
 │   ├── templates/index.html # The dashboard markup (one page, eight views, the Settings view on local runs only)
 │   └── static/              # app.js (behaviour), styles.css (dark and light themes), favicon.svg
 ├── tests/                   # pytest: test_app.py, test_watchdog.py, test_features.py, test_console.py,
-│                            #   test_alerts.py, test_correlation.py, test_metrics.py, test_monitoring_files.py
+│                            #   test_alerts.py, test_correlation.py, test_metrics.py, test_monitoring_files.py,
+│                            #   test_benchmark.py, test_report_eval.py, test_security.py, test_abuse_limits.py
 ├── docs/
 │   ├── process-flows.md     # Every user and system flow, with diagrams
 │   ├── roadmap.md           # What was built next, and what was dropped and why
@@ -262,7 +304,8 @@ DeepBell/
 ├── render.yaml              # Render Blueprint for the public demo
 ├── requirements-dev.txt     # Test and lint tools
 ├── pyproject.toml           # ruff and pytest settings
-└── .github/workflows/ci.yml # Lint, tests, Docker build
+├── SECURITY.md              # How to report a vulnerability; what public demo mode disables
+└── .github/                 # ci.yml (lint, tests, pip-audit, Docker build) and dependabot.yml
 ```
 
 `data/`, `backups/` and `reports/` are created at runtime and are git-ignored.
@@ -312,6 +355,7 @@ All timestamps in API responses are ISO-8601 in UTC; the UI shows them in the vi
 - At runtime the rollback is manual (or part of the guided demo); it is automatic only in the startup check.
 - There is no authentication. Public demo mode disables the dangerous endpoints and caps the rest, but any visitor can inject the capped faults and roll back the shared database. Cooldowns are global and kept in memory.
 - Open incidents, cooldowns, the guided demo, leaked memory and the alert states live in one process, so the app must run as a single worker. If the server restarts while an incident is open, that incident is marked interrupted.
+- Gemini reports are not scored in CI, and no Gemini pass rate is published here: the report checker has only been run on template reports. The public demo's AI-report limits are in memory and reset on restart.
 - Times to detect and recover are measured on injected faults in this lab and say nothing about a production system.
 - The likely cause is a heuristic: it only knows about injected faults, CPU, memory and alerts, and it can say "unknown". Alert rules are read at startup (edit the file and restart), and a failed webhook post is logged, not retried.
 

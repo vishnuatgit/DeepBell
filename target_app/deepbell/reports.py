@@ -290,6 +290,12 @@ def report_for_download(name: str) -> str | None:
     incident = incident_store.get_incident(report["incident_id"]) if report["incident_id"] else None
     if incident is None:
         return content
+    return content + download_appendix(incident, content)
+
+
+def download_appendix(incident: dict, content: str) -> str:
+    """What a download adds to a report: the incident's timeline, its likely cause (unless the
+    report already has one) and its measured times."""
     lines = [
         "",
         "---",
@@ -314,4 +320,4 @@ def report_for_download(name: str) -> str | None:
         "These times come from this DeepBell instance's own timestamps during a demo. They "
         "describe this lab, not a production system.",
     ]
-    return content + "\n".join(lines) + "\n"
+    return "\n".join(lines) + "\n"

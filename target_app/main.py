@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 
 from deepbell import config, startup
 from deepbell.routes import ROUTERS
+from deepbell.security import SecurityHeadersMiddleware
 
 
 @asynccontextmanager
@@ -41,6 +42,8 @@ app = FastAPI(
     openapi_tags=OPENAPI_TAGS,
     lifespan=lifespan,
 )
+
+app.add_middleware(SecurityHeadersMiddleware)
 
 # Dashboard UI Setup
 app.mount("/static", StaticFiles(directory=os.path.join(config.BASE_DIR, "static")), name="static")

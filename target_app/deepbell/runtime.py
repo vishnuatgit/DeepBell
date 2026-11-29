@@ -44,6 +44,9 @@ first_flagged: dict[str, tuple[str, str]] = {}
 
 # Reports and the Gemini client
 reports_in_flight = 0
+ai_report_day = ""  # UTC date of ai_reports_today
+ai_reports_today = 0  # Gemini reports started today (public demo limit)
+last_ai_report_at: float | None = None  # monotonic time of the last Gemini report started
 api_key = ""  # set from the Settings tab on local runs; never written to disk
 llm_loaded = False
 
