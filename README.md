@@ -5,6 +5,7 @@
 Monitoring usually stops at an alert. DeepBell practises the steps after it: **detect → report → recover**. A background thread samples the service's own CPU and memory every 2 s, a baseline check plus an Isolation Forest flags anomalies and opens de-duplicated incidents, each incident gets a Markdown report (Groq or Google Gemini through LangChain when a key is set, or a local Ollama model when opted in; a built-in template otherwise), and rolling SQLite snapshots give one-click rollback. A capped Chaos Lab lets you break it on purpose.
 
 [![CI](https://github.com/vishnuatgit/DeepBell/actions/workflows/ci.yml/badge.svg)](https://github.com/vishnuatgit/DeepBell/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/deepbell)](https://pypi.org/project/deepbell/)
 ![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
@@ -18,7 +19,7 @@ The demo is one shared instance on Render's free plan: everyone sees the same te
 
 ## Use DeepBell in your own app
 
-> Available on PyPI after the first release (v0.1.0). Until then, install from a checkout: `pip install ".[fastapi]"`.
+On PyPI as [`deepbell`](https://pypi.org/project/deepbell/), published from this repository's release workflow with signed provenance.
 
 The detection core is also a small library, `deepbell`, that adds the same self-monitoring (own CPU and memory sampled on a background thread, a learned baseline confirmed by an Isolation Forest, de-duplicated incidents with time-to-detect and time-to-recover) to any FastAPI app. It has no chaos lab, no LLM and no templates: just the monitor and read-only JSON endpoints.
 
