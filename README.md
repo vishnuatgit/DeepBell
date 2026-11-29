@@ -16,6 +16,43 @@ The demo is one shared instance on Render's free plan: everyone sees the same te
 
 ![DeepBell's live console during the guided demo: a memory-leak incident is open, the How it works pipeline has lit up Sample, Detect and Report and shows that the demo releases the memory next, and the guided demo is on step 5 of 8](docs/screenshots/cover.png)
 
+## Use DeepBell in your own app
+
+> Available on PyPI after the first release (v0.1.0). Until then, install from a checkout: `pip install ".[fastapi]"`.
+
+The detection core is also a small library, `deepbell`, that adds the same self-monitoring (own CPU and memory sampled on a background thread, a learned baseline confirmed by an Isolation Forest, de-duplicated incidents with time-to-detect and time-to-recover) to any FastAPI app. It has no chaos lab, no LLM and no templates: just the monitor and read-only JSON endpoints.
+
+```bash
+pip install "deepbell[fastapi]"      # the core alone (psutil, numpy, scikit-learn): pip install deepbell
+```
+
+```python
+from fastapi import FastAPI
+from deepbell.fastapi import add_deepbell
+
+app = FastAPI()
+add_deepbell(app)  # prefix="/deepbell", interval=2.0, config=DetectorConfig(...)
+```
+
+The sampler starts with the app's lifespan and stops when the app shuts down (your own lifespan keeps working). Endpoints, all `GET`:
+
+| Path | Returns |
+| --- | --- |
+| `/deepbell/health` | `{"status": "ok", "monitor_running": true}` |
+| `/deepbell/status` | `state` (`learning`, `normal`, `anomalous`), current `cpu_percent` and `memory_mb`, the learned `baseline`, open incident kinds |
+| `/deepbell/incidents` | `{"count": n, "incidents": [...]}`, each with `kind` (`cpu_spike` or `memory_leak`), `status`, `started_at`, `opened_at`, `resolved_at`, `ttd_seconds`, `ttr_seconds` |
+
+The endpoints describe the process, so put the prefix behind your own auth or network rules if the app is public. Use the detector without a web framework:
+
+```python
+from deepbell import Detector
+
+detector = Detector()
+result = detector.observe(cpu_percent, memory_mb)  # result.opened / result.closed hold Incident objects
+```
+
+`DetectorConfig` sets the thresholds (`cpu_min_delta`, `ram_min_delta_mb`, `open_after`, `close_after`, `train_window`, `refit_interval_sec`); the defaults are the demo's. Memory is bounded (a rolling sample window, 300 recent samples, 200 closed incidents). The library lives in [`src/deepbell/`](src/deepbell); the demo app in `target_app/` keeps its own copy of the same algorithm (see [CHANGELOG](CHANGELOG.md)). Releasing: [docs/releasing.md](docs/releasing.md).
+
 ## Features
 
 - **Live operations console.** The overview opens on a status banner (healthy, anomalous sample, incident open, connection lost), key numbers from real data (uptime, open incidents, median time to detect and to recover, with a bar per incident that links to it), live CPU and memory charts on a real time axis with the learned baseline, the alert line, flagged samples, shaded incident spans and visible gaps where no sample was taken, a 30-minute status strip, the latest report beside the recent incidents, and the server's event log. The header, the chart headings and the charts always show the same sample.
@@ -224,6 +261,7 @@ Then open Grafana at http://localhost:3000 (the DeepBell dashboard is the home p
 pip install -r target_app/requirements.txt -r requirements-dev.txt
 ruff check . && ruff format --check .
 pytest --cov=target_app
+pytest -c pkg_tests/pytest.ini pkg_tests   # the installable library (see Use DeepBell in your own app)
 ```
 
 206 tests (about 60 s without coverage). They use temporary directories, disable the background threads (or drive them with a fake clock) and replace the Groq and Gemini calls with stubs, so they never touch the network. They cover the detector (jitter, spikes, held leaks, baseline refresh, warm-up), incident timelines and measured times, the live pipeline through a whole incident (and a new fault right after one resolves), the incident statistics, report sources, wording per fault kind, linking and download, the guided demo end to end (with a fast fake watchdog), the status strip, snapshots (readability, contents, freshness) and rollback, corruption detection, public demo mode, fault caps, cooldowns and auto-release, the alert rules (validation, the pending, firing and resolved states with a fake clock, webhook limits), the likely-cause rules and the merged timeline, the `/metrics` output and the monitoring files, the OpenAPI tags and the main API endpoints. They also include the detection regression gate (about 11 s), the report faithfulness checker and its error-catching tests, the security headers, the LLM provider choice and the AI report limits. CI runs them on Python 3.11 and 3.12, lints with ruff, runs `pip-audit` on the runtime requirements, and builds and smoke-tests the Docker image. A browser check of the Content-Security-Policy (headless Edge over the DevTools protocol: every view, the guided demo, report rendering, no violations or console errors) was run by hand and is not part of CI.

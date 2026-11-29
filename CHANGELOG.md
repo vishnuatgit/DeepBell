@@ -1,0 +1,11 @@
+# Changelog
+
+## 0.1.0 (unreleased)
+
+First installable release: the `deepbell` PyPI package, a small library for FastAPI self-monitoring.
+
+- `deepbell.Detector` (learned baseline plus Isolation Forest, `open_after` / `close_after` de-duplication), `Sampler` (psutil CPU and RSS on a background thread), `Incident` (time-to-detect and time-to-recover), `Monitor` (both together) and `DetectorConfig`.
+- `deepbell.fastapi.add_deepbell(app)`: starts and stops the monitor with the app's lifespan and mounts read-only `GET /deepbell/health`, `/deepbell/status` and `/deepbell/incidents`. FastAPI is the optional extra `deepbell[fastapi]`.
+- The wheel ships only `src/deepbell/`; the demo app (`target_app/`), its tests, templates and chaos lab are not part of it.
+- The demo app keeps its own copy of the detection algorithm: its package is also named `deepbell`, so it cannot import the library in the same process without a rename. The library's constants and algorithm match the demo's defaults.
+- `release.yml`: Trusted Publishing to PyPI with build provenance, on published `v*` releases. See `docs/releasing.md`.

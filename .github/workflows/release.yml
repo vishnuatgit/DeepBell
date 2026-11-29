@@ -1,0 +1,70 @@
+name: Release
+
+# Runs when a GitHub release is published (see docs/releasing.md).
+# Builds the package once, attests where it came from (SLSA build provenance) and publishes
+# deepbell to PyPI with Trusted Publishing (no API token is stored anywhere).
+on:
+  release:
+    types: [published]
+
+# Nothing by default; each job below asks only for what it needs
+permissions: {}
+
+jobs:
+  build:
+    # Only version tags (v0.1.0, ...) are ever built and published
+    if: ${{ startsWith(github.event.release.tag_name, 'v') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # to sign the provenance attestation
+      attestations: write # to store the provenance attestation
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Check the release tag matches the package version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          version=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::Release tag $TAG does not match pyproject.toml version $version"
+            exit 1
+          fi
+      - name: Build the sdist and the wheel
+        # Build tools are pinned: keep these versions current through reviewed pull requests
+        run: |
+          set -euo pipefail
+          python -m pip install build==1.6.1 twine==7.0.0
+          python -m build
+          twine check dist/*
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish-pypi:
+    needs: build
+    if: ${{ startsWith(github.event.release.tag_name, 'v') }}
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write # Trusted Publishing; nothing else is granted
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      # PEP 740 attestations are on by default and are published next to the files
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
