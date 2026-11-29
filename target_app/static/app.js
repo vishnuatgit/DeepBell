@@ -758,7 +758,7 @@ function renderDemo(run, cooldown) {
     badge.dataset.tone = run.state === 'succeeded' ? 'ok' : 'bad';
     badge.textContent = run.state === 'succeeded' ? 'Succeeded' : 'Stopped';
     meta.textContent = `Last run ${run.state} at ${fmtTime(run.finished_at)}`;
-    const links = (run.incident_ids || []).map(id => `<a href="#incidents/${id}" data-focus="demo-${id}">#${id}</a>`).join(', ');
+    const links = (run.incident_ids || []).map(id => `<a href="#incidents/${esc(id)}" data-focus="demo-${esc(id)}">#${esc(id)}</a>`).join(', ');
     if (run.state === 'succeeded') {
         foot.dataset.tone = 'ok';
         setHTML(foot, `${esc(run.summary)} Demo measurements from this server's clock.`
@@ -802,7 +802,7 @@ function barText(bar) {
 
 function renderStrip(history) {
     const strip = $('strip');
-    strip.innerHTML = history.bars.map((b, i) => `<span class="bar" data-state="${b.state}" data-i="${i}"></span>`).join('');
+    strip.innerHTML = history.bars.map((b, i) => `<span class="bar" data-state="${esc(b.state)}" data-i="${i}"></span>`).join('');
     const s = history.summary;
     const counts = {};
     history.bars.forEach(b => { counts[b.state] = (counts[b.state] || 0) + 1; });
@@ -896,9 +896,9 @@ function renderRecent(incidents) {
         return;
     }
     setHTML(list, incidents.map(i => `
-        <li><a class="recent-item" href="#incidents/${i.id}" data-focus="recent-${i.id}">
+        <li><a class="recent-item" href="#incidents/${esc(i.id)}" data-focus="recent-${esc(i.id)}">
             ${kindIcon(i.kind)}
-            <span class="row-main"><span class="recent-name">${esc(i.name)} <span class="incident-id">#${i.id}</span></span>
+            <span class="row-main"><span class="recent-name">${esc(i.name)} <span class="incident-id">#${esc(i.id)}</span></span>
             <span class="recent-meta">${esc(incidentMeta(i))}</span></span>
             ${badge(i.status)}
         </a></li>`).join(''));
@@ -920,9 +920,9 @@ function renderIncidentList() {
         setHTML(box, `<li class="empty-box">${icon('check')}<span>No ${state.filter} incidents.</span></li>`);
     } else {
         setHTML(box, shown.map(i => `
-            <li><button type="button" class="incident-row" data-id="${i.id}" data-focus="inc-${i.id}"${i.id === state.selectedIncident ? ' aria-current="true"' : ''}>
+            <li><button type="button" class="incident-row" data-id="${esc(i.id)}" data-focus="inc-${esc(i.id)}"${i.id === state.selectedIncident ? ' aria-current="true"' : ''}>
                 ${kindIcon(i.kind)}
-                <span class="row-main"><span class="row-title">${esc(i.name)} <span class="incident-id">#${i.id}</span></span>
+                <span class="row-main"><span class="row-title">${esc(i.name)} <span class="incident-id">#${esc(i.id)}</span></span>
                 <span class="row-meta">${esc(incidentMeta(i))}</span></span>
                 ${badge(i.status)}
             </button></li>`).join(''));
@@ -969,7 +969,7 @@ function renderDetail(incident) {
     $('detail-icon').dataset.kind = incident.kind;
     $('detail-icon').className = 'kind-icon';
     $('detail-icon').innerHTML = icon(KIND_ICONS[incident.kind] || 'incident');
-    $('detail-title').innerHTML = `${esc(incident.name)} <span class="incident-id">#${incident.id}</span>`;
+    $('detail-title').innerHTML = `${esc(incident.name)} <span class="incident-id">#${esc(incident.id)}</span>`;
     const cause = incident.timeline.find(e => e.type === 'fault');
     $('detail-sub').textContent = cause ? `Caused by: ${cause.text}` : 'No injected fault on record; started at the first anomalous sample.';
     const status = $('detail-status');
@@ -1227,10 +1227,26 @@ function showReportPlaceholder(incident) {
             : '<p class="empty-state">No report was written for this incident.</p>';
 }
 
+// Report Markdown can come from an LLM (Groq, Gemini, Ollama), which can be made to emit raw
+// HTML. marked does not sanitize, so its output always goes through DOMPurify (vendored in
+// static/vendor/) before it reaches the DOM. If either library is missing the report is shown
+// as plain text: it never falls back to unsanitized HTML.
+// The sanitizer keeps target on the renderer's external links, and every such link gets rel.
+let sanitizerReady = false;
+function reportHTML(markdown) {
+    if (!sanitizerReady) {
+        DOMPurify.addHook('afterSanitizeAttributes', node => {
+            if (node.tagName === 'A' && node.hasAttribute('target')) node.setAttribute('rel', 'noopener noreferrer');
+        });
+        sanitizerReady = true;
+    }
+    return DOMPurify.sanitize(marked.parse(markdown), { USE_PROFILES: { html: true }, ADD_ATTR: ['target'] });
+}
+
 function renderMarkdown(body, content) {
-    if (window.marked) {
+    if (window.marked && window.DOMPurify) {
         body.classList.remove('raw');
-        body.innerHTML = marked.parse(content);
+        body.innerHTML = reportHTML(content);
         // Wide tables scroll inside the report instead of widening the page.
         body.querySelectorAll('table').forEach(t => {
             const wrap = document.createElement('div');
