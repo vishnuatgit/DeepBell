@@ -1,18 +1,66 @@
-"""The Gemini client (through LangChain): the API key, lazy loading and AI-written reports."""
+"""The LLM clients (through LangChain): provider choice, API keys, lazy loading, AI reports.
+
+Two providers are supported: Groq (ChatGroq) and Google Gemini (ChatGoogleGenerativeAI). The
+provider is `DEEPBELL_LLM_PROVIDER` (groq or gemini) if set. Otherwise it is Groq when
+`GROQ_API_KEY` is set, Gemini when a Gemini key is set (`GOOGLE_API_KEY`, or the key entered in
+Settings on a local run), and none (template reports) when neither is.
+"""
 
 import os
 
 from . import config, eventlog, reports, runtime
 
+PROVIDERS = ("groq", "gemini")
+PROVIDER_NAMES = {"groq": "Groq", "gemini": "Gemini"}
+DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile"
+DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
 
-def get_api_key() -> str:
+
+def gemini_key() -> str:
     if runtime.api_key and not config.PUBLIC_DEMO:
         return runtime.api_key
     return os.getenv("GOOGLE_API_KEY", "").strip()
 
 
+def groq_key() -> str:
+    return os.getenv("GROQ_API_KEY", "").strip()
+
+
+def get_provider() -> str:
+    """ "groq", "gemini" or "" (no key for the chosen provider: reports use the template)."""
+    chosen = os.getenv("DEEPBELL_LLM_PROVIDER", "").strip().lower()
+    if chosen == "groq":
+        return "groq" if groq_key() else ""
+    if chosen == "gemini":
+        return "gemini" if gemini_key() else ""
+    if groq_key():
+        return "groq"
+    return "gemini" if gemini_key() else ""
+
+
+def get_api_key() -> str:
+    """The key of the provider in use ("" if none)."""
+    provider = get_provider()
+    return {"groq": groq_key, "gemini": gemini_key}.get(provider, lambda: "")()
+
+
+def get_model(provider: str | None = None) -> str:
+    provider = get_provider() if provider is None else provider
+    if provider == "groq":
+        return os.getenv("DEEPBELL_GROQ_MODEL", "").strip() or DEFAULT_GROQ_MODEL
+    if provider == "gemini":
+        return os.getenv("GEMINI_MODEL", "").strip() or DEFAULT_GEMINI_MODEL
+    return ""
+
+
+def describe() -> str:
+    """ "Groq llama-3.3-70b-versatile", "Gemini gemini-2.5-flash" or "template"."""
+    provider = get_provider()
+    return f"{PROVIDER_NAMES[provider]} {get_model(provider)}" if provider else "template"
+
+
 def load_llm(relearn: bool) -> None:
-    """Import the LangChain/Gemini client before the first AI report.
+    """Import the LangChain client of the provider in use before the first AI report.
 
     The import grows the process by about 30 MB, which the watchdog would otherwise report as a
     memory leak, so after a late import the detector re-learns its baseline.
@@ -21,31 +69,43 @@ def load_llm(relearn: bool) -> None:
         return
     try:
         import langchain_core.prompts  # noqa: F401
-        import langchain_google_genai  # noqa: F401
+
+        if get_provider() == "groq":
+            import langchain_groq  # noqa: F401
+        else:
+            import langchain_google_genai  # noqa: F401
     except Exception as e:
-        config.logger.error(f"Could not load the Gemini client: {e}")
+        config.logger.error(f"Could not load the LLM client: {e}")
         return
     runtime.llm_loaded = True
     if relearn:
         with runtime.lock:
             runtime.detector.reset()
         eventlog.log_event(
-            "info", "Gemini client loaded; the watchdog is re-learning its memory baseline."
+            "info", "LLM client loaded; the watchdog is re-learning its memory baseline."
         )
 
 
 def generate_ai_report(
     api_key: str, rows: list[dict], incident: str = "", context: str = ""
 ) -> str:
-    """Ask Gemini (through LangChain) for an RCA report. Imported lazily."""
-    from langchain_core.prompts import PromptTemplate
-    from langchain_google_genai import ChatGoogleGenerativeAI
+    """Ask the provider in use (Groq or Gemini, through LangChain) for an RCA report.
 
-    llm = ChatGoogleGenerativeAI(
-        model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
-        temperature=0.2,
-        google_api_key=api_key,
-    )
+    Imported lazily. Both providers get the same prompt and a low temperature.
+    """
+    from langchain_core.prompts import PromptTemplate
+
+    provider = get_provider() or "gemini"
+    if provider == "groq":
+        from langchain_groq import ChatGroq
+
+        llm = ChatGroq(model=get_model("groq"), temperature=0.2, api_key=api_key)
+    else:
+        from langchain_google_genai import ChatGoogleGenerativeAI
+
+        llm = ChatGoogleGenerativeAI(
+            model=get_model("gemini"), temperature=0.2, google_api_key=api_key
+        )
     prompt_template = """
 You are an expert Site Reliability Engineer (SRE).
 The system watchdog has detected an anomaly or database incident.

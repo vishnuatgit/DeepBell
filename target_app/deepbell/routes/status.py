@@ -66,6 +66,7 @@ def get_system_status(events_after: int | None = None):
         "database": {"ok": db_error is None, "error": db_error},
         "is_generating_rca": runtime.reports_in_flight > 0,
         "api_key_configured": bool(llm.get_api_key()),
+        "llm": llm.describe(),
         "public_demo": config.PUBLIC_DEMO,
         "faults": chaos.fault_status(),
         "latest_report": (reports.list_reports() or [None])[0],

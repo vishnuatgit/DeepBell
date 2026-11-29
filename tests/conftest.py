@@ -19,6 +19,8 @@ os.environ["PUBLIC_DEMO"] = ""
 os.environ.pop("DEEPBELL_CPU_CORES", None)
 # An empty value stops python-dotenv from loading a real key from a local .env file.
 os.environ["GOOGLE_API_KEY"] = ""
+os.environ["GROQ_API_KEY"] = ""
+os.environ["DEEPBELL_LLM_PROVIDER"] = ""
 
 
 @pytest.fixture()
@@ -56,6 +58,8 @@ def clean_state(monkeypatch):
     wait_for_reports()
 
     monkeypatch.setenv("GOOGLE_API_KEY", "")
+    monkeypatch.setenv("GROQ_API_KEY", "")
+    monkeypatch.setenv("DEEPBELL_LLM_PROVIDER", "")
     for folder in (config.BACKUP_DIR, config.REPORTS_DIR):
         for f in glob.glob(os.path.join(folder, "*")):
             os.remove(f)

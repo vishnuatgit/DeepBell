@@ -27,6 +27,7 @@ const EVENT_LABELS = {
 const CONFIDENCE_TONES = { high: 'ok', medium: 'warn', low: 'info', unknown: 'neutral' };
 const SOURCE_LABELS = {
     gemini: ['Gemini via LangChain', 'violet'],
+    groq: ['Groq via LangChain', 'violet'],
     template: ['Built-in template', 'info'],
     'template-fallback': ['Template fallback (AI call failed)', 'warn'],
     example: ['Example, synthetic data', 'neutral'],
@@ -466,7 +467,7 @@ function renderWatchdog(data) {
     if (data.is_generating_rca) {
         box.dataset.tone = 'warn';
         stateEl.textContent = 'Writing incident report…';
-        sub.textContent = data.api_key_configured ? 'Gemini is analysing the last 15 samples.' : 'Building a template report from the last 15 samples.';
+        sub.textContent = data.api_key_configured ? `${data.llm} is analysing the last 15 samples.` : 'Building a template report from the last 15 samples.';
     } else if (data.incidents.length) {
         const inc = data.incidents[0];
         box.dataset.tone = 'bad';
