@@ -1034,10 +1034,18 @@ function renderLifecycle(incident) {
     const ttd = Math.max(0, (detected - start) / 1000);
     const open = Math.max(0, (end - detected) / 1000);
     box.innerHTML = `<div class="lc-track">
-            <span class="lc-seg" data-part="detect" style="flex-grow:${ttd}" title="Time to detect"></span>
-            <span class="lc-seg" data-part="open" style="flex-grow:${open}"${incident.status === 'open' ? ' data-live' : ''} title="Open"></span>
+            <span class="lc-seg" data-part="detect" data-grow="${ttd}" title="Time to detect"></span>
+            <span class="lc-seg" data-part="open" data-grow="${open}"${incident.status === 'open' ? ' data-live' : ''} title="Open"></span>
         </div>
         <div class="lc-labels"><span><b>Started</b> ${esc(fmtTime(incident.started_at))}</span><span><b>Detected</b> after ${esc(fmtDuration(incident.ttd_sec))}</span><span><b>${incident.status === 'open' ? 'Still open' : incident.status === 'interrupted' ? 'Interrupted' : 'Resolved'}</b>${incident.ttr_sec !== null ? ` after ${esc(fmtDuration(incident.ttr_sec))}` : ''}</span></div>`;
+    applyDataStyles(box);
+}
+
+// The page's Content-Security-Policy forbids style="" attributes in markup, so generated HTML
+// carries its numbers in data-grow / data-left and they are applied through the DOM here.
+function applyDataStyles(root) {
+    root.querySelectorAll('[data-grow]').forEach(el => { el.style.flexGrow = el.dataset.grow; });
+    root.querySelectorAll('[data-left]').forEach(el => { el.style.left = `${el.dataset.left}%`; });
 }
 
 // ---------- Alerts ----------
@@ -2023,9 +2031,10 @@ function renderSnapTrack(snapshots) {
     track.innerHTML = '<span class="snap-axis"></span><span class="snap-now" title="now"></span>'
         + snapshots.map((s, i) => {
             const left = ((parseTime(s.timestamp).getTime() - oldest) / span) * 97;
-            return `<span class="snap-dot" style="left:${left.toFixed(2)}%"${i === 0 ? ' data-newest' : ''}${s.readable ? '' : ' data-bad'} title="${esc(fmtTime(s.timestamp))}"></span>`;
+            return `<span class="snap-dot" data-left="${left.toFixed(2)}"${i === 0 ? ' data-newest' : ''}${s.readable ? '' : ' data-bad'} title="${esc(fmtTime(s.timestamp))}"></span>`;
         }).join('')
         + `<span class="snap-label snap-label-start">${esc(fmtTime(new Date(oldest).toISOString()))}</span><span class="snap-label snap-label-end">now</span>`;
+    applyDataStyles(track);
 }
 
 async function rollback(filename, taken, rows, btn) {
