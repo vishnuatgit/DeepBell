@@ -6,7 +6,7 @@ import uuid
 
 from fastapi import APIRouter, HTTPException
 
-from .. import config, db, incidents, timeutil
+from .. import chaos, config, db, incidents, timeutil
 
 router = APIRouter()
 
@@ -26,6 +26,8 @@ def create_transaction(amount: float):
             status_code=400,
             detail=f"Amount must be greater than 0 and at most {config.MAX_AMOUNT:,}.",
         )
+    if config.PUBLIC_DEMO:
+        chaos.claim_fault("transaction", config.PUBLIC_TX_INTERVAL_SEC)
     amount = round(amount, 2)
     tx_id = str(uuid.uuid4())
     try:

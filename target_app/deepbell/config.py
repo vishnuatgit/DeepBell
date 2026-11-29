@@ -46,8 +46,8 @@ REPORTS_DIR = os.getenv("DEEPBELL_REPORTS_DIR") or os.path.join(PROJECT_ROOT, "r
 WORKERS_ENABLED = not env_flag("DEEPBELL_DISABLE_WORKERS")
 # Seed a fresh instance with warm-up telemetry, sample transactions and an example report.
 SEED_DEMO_DATA = os.getenv("DEEPBELL_SEED", "1").strip().lower() not in ("0", "false", "no", "off")
-BACKUP_NAME_RE = re.compile(r"^app_(\d{8}_\d{6})\.db\.bak$")
-REPORT_NAME_RE = re.compile(r"^RCA_Report_(\d{8}_\d{6})(?:_\d+)?\.md$")
+BACKUP_NAME_RE = re.compile(r"^app_(\d{8}_\d{6})\.db\.bak\Z")
+REPORT_NAME_RE = re.compile(r"^RCA_Report_(\d{8}_\d{6})(?:_\d+)?\.md\Z")
 
 REPO_URL = "https://github.com/vishnuatgit/DeepBell"
 AUTHOR_URL = "https://vishnuatgit.github.io"
@@ -108,6 +108,9 @@ MB = 1024 * 1024
 # Guided demo: one scripted run at a time, executed on the server (see run_demo_scenario).
 DEMO_LEAK_MB = 60
 DEMO_COOLDOWN_SEC = 20  # after a run ends
+# Public demo only: one transaction and one rollback per this many seconds, for all visitors.
+PUBLIC_TX_INTERVAL_SEC = 1
+PUBLIC_ROLLBACK_INTERVAL_SEC = 5
 DEMO_READY_TIMEOUT_SEC = 45  # how long to wait for the shared server to become healthy
 DEMO_CLEANUP_AFTER_SEC = 15  # then clear faults other visitors left behind
 DEMO_STEP_TIMEOUT_SEC = 30
@@ -141,6 +144,8 @@ FAULT_NAMES = {
     "corrupt_db": "Database corruption",
     "report": "Report generation",
     "demo": "The guided demo",
+    "transaction": "Adding a transaction",
+    "rollback": "Restoring a snapshot",
 }
 DEMO_STEPS = [
     ("ready", "Check that the server is healthy"),

@@ -37,6 +37,8 @@ def post_rollback(filename: str = Form(...)):
     if not os.path.exists(os.path.join(config.BACKUP_DIR, filename)):
         raise HTTPException(status_code=404, detail="Backup snapshot file not found.")
 
+    if config.PUBLIC_DEMO:
+        chaos.claim_fault("rollback", config.PUBLIC_ROLLBACK_INTERVAL_SEC)
     config.logger.info(f"Triggering manual database rollback to: {filename}")
     try:
         error = chaos.rollback_to(filename)
