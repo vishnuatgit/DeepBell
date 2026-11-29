@@ -1,3 +1,54 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "deepbell"
+version = "0.1.0"
+description = "Self-monitoring for Python services: watches its own CPU and memory, learns a baseline, opens incidents with time-to-detect and time-to-recover. One-line FastAPI integration."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Vishnu" }]
+keywords = ["monitoring", "observability", "anomaly-detection", "fastapi", "sre", "self-monitoring"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Framework :: FastAPI",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: System :: Monitoring",
+    "Typing :: Typed",
+]
+dependencies = [
+    "psutil>=5.9",
+    "numpy>=1.26",
+    "scikit-learn>=1.4",
+]
+
+[project.optional-dependencies]
+# deepbell.fastapi.add_deepbell(app)
+fastapi = ["fastapi>=0.110"]
+
+[project.urls]
+Homepage = "https://github.com/vishnuatgit/DeepBell"
+Source = "https://github.com/vishnuatgit/DeepBell"
+Issues = "https://github.com/vishnuatgit/DeepBell/issues"
+Changelog = "https://github.com/vishnuatgit/DeepBell/blob/main/CHANGELOG.md"
+
+[tool.setuptools]
+# Only the library in src/. The demo app (target_app/), its tests, templates and the chaos
+# lab are run from a checkout or the Docker image and never ship in the wheel.
+package-dir = { "" = "src" }
+packages = ["deepbell"]
+
+[tool.setuptools.package-data]
+deepbell = ["py.typed"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py311"

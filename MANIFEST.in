@@ -1,0 +1,7 @@
+graft src
+graft pkg_tests
+include LICENSE README.md
+prune tests
+prune target_app
+global-exclude __pycache__ *.py[cod]
+prune pkg_tests/.pytest_cache
