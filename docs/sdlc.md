@@ -46,7 +46,7 @@ Every user and system flow, with the functions involved, is in [process-flows.md
 
 ## 4. Testing
 
-`pytest --collect-only -q` (run in `.venv`) collects 144 tests. The grouping below is by test file, so each level is a judgement based on the [README](../README.md) test section and the file names.
+`pytest --collect-only -q` (run in `.venv`) collects 182 tests (29 Nov 2026). The grouping below is by test file, so each level is a judgement based on the [README](../README.md) test section and the file names.
 
 | Level | What it covers | Where | Count |
 |---|---|---|---|
@@ -57,8 +57,13 @@ Every user and system flow, with the functions involved, is in [process-flows.md
 | API and end-to-end | Console features, pipeline through an incident | [test_features.py](../tests/test_features.py), [test_console.py](../tests/test_console.py) | 20 + 19 |
 | API | `/metrics` output | [test_metrics.py](../tests/test_metrics.py) | 5 |
 | Monitoring config | Prometheus and Grafana files | [test_monitoring_files.py](../tests/test_monitoring_files.py) | 4 |
+| Evaluation | Reliability benchmark and the CI detection gate (no false incidents; every fault detected and closed within 60 s) | [test_benchmark.py](../tests/test_benchmark.py) | 2 |
+| Evaluation | Report faithfulness checker: 30 template reports must pass every check, and each kind of planted error must be caught | [test_report_eval.py](../tests/test_report_eval.py) | 21 |
+| Security | Security headers and the CSP the dashboard runs under | [test_security.py](../tests/test_security.py) | 11 |
+| Security | Gemini limits on the public demo and the report cooldown | [test_abuse_limits.py](../tests/test_abuse_limits.py) | 5 |
 | CI only | Container smoke test in public demo mode | [ci.yml](../.github/workflows/ci.yml) | 4 curl checks |
 | CI only | `ruff check` and `ruff format --check` | [ci.yml](../.github/workflows/ci.yml) | not counted |
+| CI only | `pip-audit -r target_app/requirements.txt` | [ci.yml](../.github/workflows/ci.yml) | not counted |
 
 Tests use temporary directories, stub Gemini and disable or fake the background threads ([README](../README.md)). Faults are injected in the end-to-end tests, which the [roadmap](roadmap.md) says each new feature adds. The counts above are per file, so those tests are not counted separately. CI runs the suite on Python 3.11 and 3.12 with `pytest --cov=target_app --cov-report=term-missing`. It reports coverage but sets no minimum.
 
@@ -95,5 +100,5 @@ flowchart LR
 - **Single author, so no peer review.** Pull requests are self-merged. Next step: ask a reviewer to approve changes, or enable branch protection.
 - **Some work went directly to `main`.** Next step: require pull requests on `main`.
 - **No coverage threshold.** Next step: set `--cov-fail-under` in CI.
-- **Pins age.** The runtime pins were upgraded on 2026-11-09 (0 OSV advisories) but are exact, so they will age again. Next step: add Dependabot.
+- **Pins age.** The runtime pins were upgraded on 2026-11-09 (0 OSV advisories) but are exact, so they will age again. Dependabot now proposes updates weekly ([dependabot.yml](../.github/dependabot.yml)), each tested in CI as a pull request.
 - **Monitoring stack is local only.** Next step: say so in the README, or host it.
