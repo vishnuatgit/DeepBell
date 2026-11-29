@@ -5,7 +5,7 @@ returns it), the telemetry rows the report was written from and the report's Mar
 these checks:
 
 - sections:    the sections the report's writer promises are present (template: Summary, Likely
-               cause, Recommended actions; Gemini: the five sections its prompt asks for)
+               cause, Recommended actions; LLM: the five sections its prompt asks for)
 - incident:    the incident's type is named, and a "#id" reference, if any, is the right id
 - fault:       when the timeline has an injected fault, the report mentions a fault
 - times:       every timestamp and clock time stated is one of the record's times
@@ -22,16 +22,18 @@ record times), or is a plain integer from 0 to 10 (counts such as "3 samples", l
 small-integer allowance is a judgement call: it keeps ordinary prose from failing, and it means an
 invented "5 samples" would pass. Numbers are compared to the precision the report writes: "95.0"
 matches within 0.05, "95" within 0.5. Clock times without a date ("12:00:04") match the time of
-day of any record time. The "Evidence given to the AI" block of a Gemini report is the record
+day of any record time. The "Evidence given to the AI" block of an LLM report is the record
 itself and is not checked.
 
 Run from the repository root (no key, no network):
 
     .venv/Scripts/python target_app/report_eval.py
 
-With a Gemini key in the environment (never used in CI), generate N AI reports and score them:
+With a Groq or Gemini key in the environment (never used in CI), generate N AI reports with the
+configured provider and score them (the provider and model are printed, then the per-check table
+and each failure):
 
-    .venv/Scripts/python target_app/report_eval.py --gemini 5
+    .venv/Scripts/python target_app/report_eval.py --llm 6
 """
 
 import argparse
@@ -40,6 +42,7 @@ import os
 import random
 import re
 import sys
+import time
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -287,7 +290,7 @@ def check_numbers(body: str, incident: dict, rows: list[dict]) -> Result:
 def evaluate(
     report: str, incident: dict, rows: list[dict], source: str | None = None
 ) -> list[Result]:
-    """Run every check. `source` is "template" or "gemini" (read from the report if omitted)."""
+    """Run every check. `source` is "template" or an LLM name (read from the report if omitted)."""
     source = source or reports.report_source(report)
     body = split_report(report)
     times = record_times(incident, rows)
@@ -475,14 +478,25 @@ def run_template(per_kind: int) -> tuple[dict, int, int, list[str]]:
     return summarise(all_results), len(all_results), whole, failures
 
 
-def run_gemini(n: int) -> int:
-    api_key = os.getenv("GOOGLE_API_KEY", "").strip()
-    if not api_key:
-        print("GOOGLE_API_KEY is not set, so no Gemini reports were generated.", file=sys.stderr)
-        return 2
+def run_llm(n: int, save_dir: str | None = None) -> int:
+    """Generate N reports with the configured provider (Groq or Gemini) and score them."""
     from deepbell import llm
 
-    all_results, failures = [], []
+    api_key = llm.get_api_key()
+    if not api_key:
+        print(
+            "No LLM key is configured: GROQ_API_KEY is not set and GOOGLE_API_KEY is not set "
+            "(DEEPBELL_LLM_PROVIDER picks between them; ollama needs no key), "
+            "so no AI reports were generated.",
+            file=sys.stderr,
+        )
+        return 2
+    provider, model = llm.get_provider(), llm.get_model()
+    print(f"Provider: {llm.PROVIDER_NAMES[provider]}; model: {model}")
+
+    all_results, failures, skipped, seconds = [], [], 0, []
+    if save_dir:
+        os.makedirs(save_dir, exist_ok=True)
     sims = [(SIM_KINDS[i % 3], i // 3) for i in range(n)]
     for kind, seed in sims:
         incident, rows = simulate_incident(kind, seed)
@@ -499,22 +513,38 @@ def run_gemini(n: int) -> int:
             ],
         )
         context = reports.incident_context(incident["detail"], incident["timeline"], likely)
+        started = time.perf_counter()
         try:
             text = llm.generate_ai_report(api_key, rows, incident["label"], context)
         except Exception as e:
-            print(f"{kind} seed {seed}: generation failed ({type(e).__name__}); skipped")
+            skipped += 1
+            message = str(e).replace(api_key, "[key]")[:200]
+            print(f"{kind} seed {seed}: generation failed ({type(e).__name__}: {message}); skipped")
             continue
-        report = reports.label_ai_report(text, context)
-        results = evaluate(report, incident, rows, "gemini")
+        took = time.perf_counter() - started
+        seconds.append(took)
+        print(f"{kind} seed {seed}: report written in {took:.1f} s")
+        report = reports.label_ai_report(text, context, provider, model)
+        if save_dir:
+            with open(os.path.join(save_dir, f"{kind}-{seed}.md"), "w", encoding="utf-8") as f:
+                f.write(report)
+        results = evaluate(report, incident, rows, "llm")
         all_results.append(results)
-        failures += [f"{kind} seed {seed}: {r.name}: {r.detail}" for r in results if not r.passed]
+        for r in results:
+            if not r.passed:
+                failures.append(f"{kind} seed {seed}: {r.name}: {r.detail}")
     if not all_results:
         print("No report could be generated.", file=sys.stderr)
         return 2
     whole = sum(1 for r in all_results if all(x.passed for x in r))
-    print(f"Model: {os.getenv('GEMINI_MODEL', 'gemini-2.5-flash')}; {len(all_results)} reports")
+    print(f"\n{len(all_results)} reports scored, {skipped} skipped")
+    print(
+        f"Wall time: {sum(seconds) / len(seconds):.1f} s per report ({sum(seconds):.0f} s total)\n"
+    )
     print(render(summarise(all_results), len(all_results), whole))
-    print("\n".join(failures))
+    if failures:
+        print("\nFailures:")
+        print("\n".join(failures))
     return 0
 
 
@@ -522,11 +552,18 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Faithfulness checks for incident reports.")
     parser.add_argument("--per-kind", type=int, default=10, help="simulated incidents per kind")
     parser.add_argument(
-        "--gemini", type=int, metavar="N", help="generate N Gemini reports (needs GOOGLE_API_KEY)"
+        "--llm",
+        "--gemini",
+        dest="llm",
+        type=int,
+        metavar="N",
+        help="generate N reports with the configured provider (needs GROQ_API_KEY or "
+        "GOOGLE_API_KEY, or DEEPBELL_LLM_PROVIDER=ollama); --gemini is an alias",
     )
+    parser.add_argument("--save-dir", help="with --llm: write each generated report here")
     args = parser.parse_args(argv)
-    if args.gemini:
-        return run_gemini(args.gemini)
+    if args.llm:
+        return run_llm(args.llm, args.save_dir)
     table, total, whole, failures = run_template(args.per_kind)
     print(
         f"Template reports for {total} simulated incidents ({args.per_kind} per kind: "

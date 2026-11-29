@@ -88,7 +88,7 @@ def build_template_report(
     timeline: list[dict] | None = None,
     likely: dict | None = None,
 ) -> str:
-    """Deterministic incident report used when no Gemini API key is configured."""
+    """Deterministic incident report used when no LLM API key is configured."""
     if not rows and not incident:
         return (
             f"# Incident Report\n\nGenerated: {generated_at}\n\n"
@@ -138,7 +138,7 @@ def build_template_report(
         f"# Incident Report: {kind}",
         "",
         f"**Generated:** {generated_at}  ",
-        "**Generator:** built-in template (set `GOOGLE_API_KEY` for an AI-written analysis)",
+        "**Generator:** built-in template (set `GROQ_API_KEY` or `GOOGLE_API_KEY` for an AI-written analysis)",
     ]
     if note:
         parts += ["", f"> {note}"]
@@ -239,10 +239,14 @@ def incident_context(
     return "\n".join(parts).strip()
 
 
-def label_ai_report(content: str, context: str) -> str:
-    """Mark a Gemini report as AI-written and attach the evidence it was given."""
+def label_ai_report(content: str, context: str, provider: str = "gemini", model: str = "") -> str:
+    """Mark an LLM report (Groq, Gemini or a local Ollama model) as AI-written and attach the evidence it was given."""
+    names = {"groq": "Groq", "gemini": "Gemini", "ollama": "Ollama (local, AI-written)"}
+    name = names.get(provider, "Gemini")
+    who = name if provider == "ollama" else f"{name} (AI-written)"
+    written_by = who + (f", model `{model}`" if model else "")
     parts = [
-        "> **Generator:** Gemini (AI-written). Check its claims against the evidence it was "
+        f"> **Generator:** {written_by}. Check its claims against the evidence it was "
         "given, listed at the end.",
         "",
         content.strip(),
@@ -262,7 +266,8 @@ def report_source(content: str) -> str:
     """Who wrote a report, read from its text so older files are labelled too.
 
     "example" (the startup seed), "template-fallback" (the AI call failed), "template" or
-    "gemini". The dashboard labels template reports as such, so they are never mistaken for AI.
+    "groq" or "gemini". The dashboard labels template reports as such, so they are never
+    mistaken for AI.
     """
     if "Example report, written at startup" in content:
         return "example"
@@ -270,6 +275,10 @@ def report_source(content: str) -> str:
         return "template-fallback"
     if "**Generator:** built-in template" in content:
         return "template"
+    if "**Generator:** Groq" in content:
+        return "groq"
+    if "**Generator:** Ollama" in content:
+        return "ollama"
     return "gemini"
 
 

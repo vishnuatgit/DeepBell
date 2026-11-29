@@ -1,4 +1,4 @@
-"""Report generation in the background: Gemini when a key is set, the template otherwise."""
+"""Report generation in the background: an LLM (Groq or Gemini) when a key is set, the template otherwise."""
 
 import os
 import threading
@@ -18,7 +18,7 @@ from . import (
 
 
 def claim_ai_report() -> str | None:
-    """Reserve one Gemini report. Returns None if it may go ahead, else why it may not.
+    """Reserve one AI report (any provider: the budget is shared). Returns None if it may go ahead, else why it may not.
 
     Only the public demo is limited: its key is shared by every visitor. A local run uses the
     owner's own key and is not capped.
@@ -83,6 +83,8 @@ def generate_rca_report_task(incident: str = "", record: dict | None = None) -> 
             incident_id = record.get("id")
             stored = incident_store.get_incident(incident_id) if incident_id else None
             api_key = llm.get_api_key()
+            provider = llm.get_provider()
+            model = llm.get_model(provider)
             content = None
             note = ""
             if api_key:
@@ -96,13 +98,13 @@ def generate_rca_report_task(incident: str = "", record: dict | None = None) -> 
                     context = reports.incident_context(detail, timeline, likely)
                     content = llm.generate_ai_report(api_key, rows, label, context)
                     if content:
-                        content = reports.label_ai_report(content, context)
+                        content = reports.label_ai_report(content, context, provider, model)
                 except Exception as e:
                     config.logger.error(f"AI report failed, using template instead: {e}")
                     note = (
                         f"The AI report failed ({type(e).__name__}); this is the template fallback."
                     )
-            source = "Gemini" if content else "template"
+            source = llm.PROVIDER_NAMES.get(provider, "Gemini") if content else "template"
             if not content:
                 content = reports.build_template_report(
                     rows, generated_at, note, label, detail, timeline, likely

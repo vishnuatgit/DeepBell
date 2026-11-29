@@ -35,6 +35,7 @@ async def read_dashboard(request: Request):
         {
             "report": reports.latest_report(),
             "api_key_configured": bool(llm.get_api_key()),
+            "llm_name": llm.describe(),
             "public_demo": config.PUBLIC_DEMO,
             "static_version": STATIC_VERSION,
             "repo_url": config.REPO_URL,

@@ -67,7 +67,7 @@ SNAPSHOT_RESTORES = Counter(
 for _kind in config.INCIDENT_NAMES:
     INCIDENTS.labels(_kind)
     FAULTS.labels(_kind)
-for _source in ("template", "Gemini"):
+for _source in ("template", "Gemini", "Groq", "Ollama"):
     REPORTS.labels(_source)
 
 for _result in ("sent", "failed", "suppressed", "logged"):

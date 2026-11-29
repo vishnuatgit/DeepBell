@@ -189,7 +189,7 @@
                             <span class="pipe-node" aria-hidden="true"><svg class="icon"><use href="#i-file"/></svg></span>
                             <div class="pipe-copy">
                                 <strong><span class="pipe-n">3</span>Report</strong>
-                                <span class="pipe-what">{% if api_key_configured %}Gemini via LangChain, template as fallback{% else %}built-in template (no AI key set){% endif %}</span>
+                                <span class="pipe-what">{% if api_key_configured %}{{ llm_name }} via LangChain, template as fallback{% else %}built-in template (no AI key set){% endif %}</span>
                                 <span class="pipe-detail" data-detail></span>
                             </div>
                         </li>
@@ -423,9 +423,9 @@
                     </div>
                     {% if not api_key_configured %}
                     {% if public_demo %}
-                    <p class="note">No Gemini key is configured on this server, so reports come from DeepBell's built-in template, built from the same telemetry.</p>
+                    <p class="note">No LLM key is configured on this server, so reports come from DeepBell's built-in template, built from the same telemetry.</p>
                     {% else %}
-                    <p class="note">AI reports need a Google Gemini API key (Settings, or <code>GOOGLE_API_KEY</code>). Without one, DeepBell writes a built-in template report from the same telemetry.</p>
+                    <p class="note">AI reports need a Google Gemini API key (Settings, or <code>GOOGLE_API_KEY</code>) or a Groq API key (<code>GROQ_API_KEY</code>). Without one, DeepBell writes a built-in template report from the same telemetry.</p>
                     {% endif %}
                     {% endif %}
                     <article class="md" id="report-body">{% if not report %}<p class="empty-state">No incident reports yet. Run the guided demo or inject a fault in the Chaos Lab to create one.</p>{% endif %}</article>
@@ -745,7 +745,7 @@
                         <li><b>Incident history lives in metrics.db, not app.db,</b> so corrupting or rolling back the application database never rewrites it.</li>
                         <li><b>Caps and cooldowns for a public demo.</b> CPU spikes last at most {{ config.maxSpikeSec }} s, leaks are {{ config.leakStepMb }} MB a step and {{ config.leakLimitMb }} MB in total, every fault has a {{ config.cooldownSec }} s shared cooldown, leaked memory is freed after {{ (config.leakAutoReleaseSec // 60)|int }} minutes, and the crash fault and API-key form are off. The guided demo runs on the server, one run at a time, so a closed tab cannot leave a fault behind.</li>
                         <li><b>A single worker by design.</b> Telemetry, open incidents, cooldowns and leaked memory are process state. Running more workers would need a shared store, which this lab does not need.</li>
-                        <li><b>Template reports by default.</b> They are free, deterministic and testable; Gemini (through LangChain) is optional and falls back to the template on any error. Every report is labelled with what wrote it.</li>
+                        <li><b>Template reports by default.</b> They are free, deterministic and testable; an LLM (Groq or Gemini, through LangChain) is optional and falls back to the template on any error. Every report is labelled with what wrote it.</li>
                     </ul>
                 </section>
                 <div class="col-4 about-side">
@@ -756,7 +756,7 @@
                             <div><dt>psutil</dt><dd>CPU and resident memory of the process</dd></div>
                             <div><dt>scikit-learn, NumPy</dt><dd>Isolation Forest that confirms anomalies</dd></div>
                             <div><dt>SQLite</dt><dd>app data, metrics, incident history and snapshots</dd></div>
-                            <div><dt>LangChain, Gemini</dt><dd>optional AI-written reports; a built-in template otherwise</dd></div>
+                            <div><dt>LangChain, Groq or Gemini</dt><dd>optional AI-written reports; a built-in template otherwise</dd></div>
                             <div><dt>Jinja2, Chart.js, marked</dt><dd>the UI, with no build step</dd></div>
                             <div><dt>prometheus-client, Grafana</dt><dd>a <a href="/metrics">/metrics</a> endpoint and a ready-made dashboard (see the README)</dd></div>
                             <div><dt>pytest, ruff, GitHub Actions</dt><dd>tests, lint and CI</dd></div>
@@ -787,7 +787,7 @@
                 <div class="panel-header">
                     <div>
                         <h2 id="key-title">AI incident reports</h2>
-                        <p class="panel-sub">Currently: {% if api_key_configured %}a Gemini key is configured, so reports are written by Gemini (template as fallback).{% else %}no key, so reports come from the built-in template.{% endif %}</p>
+                        <p class="panel-sub">Currently: {% if api_key_configured %}an LLM key is configured, so reports are written by {{ llm_name }} (template as fallback).{% else %}no key, so reports come from the built-in template.{% endif %}</p>
                     </div>
                 </div>
                 <form id="key-form" class="stack-form" novalidate>
