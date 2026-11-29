@@ -72,6 +72,9 @@ class SecurityHeadersMiddleware:
         }
         if is_https(scope, request_headers):
             extra[b"strict-transport-security"] = HSTS.encode()
+        if not scope["path"].startswith("/static/"):
+            # Pages and API answers are live and shared: never store them in a browser or proxy.
+            extra[b"cache-control"] = b"no-store"
 
         async def send_with_headers(message):
             if message["type"] == "http.response.start":
