@@ -34,6 +34,26 @@ jobs:
       - run: pip install -r target_app/requirements.txt -r requirements-dev.txt
       - run: pytest --cov=target_app --cov-report=term-missing
 
+  package:
+    # The installable `deepbell` library in src/ (its tests run apart from the demo's, because the
+    # demo app has its own package of the same name)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: pip install "setuptools>=77" build twine pytest httpx fastapi psutil numpy scikit-learn
+      - run: pytest -c pkg_tests/pytest.ini pkg_tests
+      - name: Build and check the distribution
+        run: |
+          python -m build
+          twine check dist/*
+
   audit:
     runs-on: ubuntu-latest
     steps:
