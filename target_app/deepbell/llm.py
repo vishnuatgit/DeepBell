@@ -4,14 +4,21 @@ Two providers are supported: Groq (ChatGroq) and Google Gemini (ChatGoogleGenera
 provider is `DEEPBELL_LLM_PROVIDER` (groq or gemini) if set. Otherwise it is Groq when
 `GROQ_API_KEY` is set, Gemini when a Gemini key is set (`GOOGLE_API_KEY`, or the key entered in
 Settings on a local run), and none (template reports) when neither is.
+
+A third provider, a local model served by Ollama, is opt-in only: it is used just when
+`DEEPBELL_LLM_PROVIDER=ollama` is set, never by auto-detection, and never in the public demo.
 """
 
 import os
 
 from . import config, eventlog, reports, runtime
 
-PROVIDERS = ("groq", "gemini")
-PROVIDER_NAMES = {"groq": "Groq", "gemini": "Gemini"}
+PROVIDERS = ("groq", "gemini", "ollama")
+PROVIDER_NAMES = {"groq": "Groq", "gemini": "Gemini", "ollama": "Ollama"}
+OLLAMA_KEY = "local"  # Ollama needs no key; this non-empty stand-in marks it as configured
+DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
+DEFAULT_OLLAMA_MODEL = "qwen2.5:3b"
+DEFAULT_OLLAMA_TIMEOUT_SEC = 300  # a small model on a CPU can need minutes for one report
 DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile"
 DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
 
@@ -29,6 +36,8 @@ def groq_key() -> str:
 def get_provider() -> str:
     """ "groq", "gemini" or "" (no key for the chosen provider: reports use the template)."""
     chosen = os.getenv("DEEPBELL_LLM_PROVIDER", "").strip().lower()
+    if chosen == "ollama":
+        return "" if config.PUBLIC_DEMO else "ollama"
     if chosen == "groq":
         return "groq" if groq_key() else ""
     if chosen == "gemini":
@@ -41,6 +50,8 @@ def get_provider() -> str:
 def get_api_key() -> str:
     """The key of the provider in use ("" if none)."""
     provider = get_provider()
+    if provider == "ollama":
+        return OLLAMA_KEY
     return {"groq": groq_key, "gemini": gemini_key}.get(provider, lambda: "")()
 
 
@@ -48,6 +59,8 @@ def get_model(provider: str | None = None) -> str:
     provider = get_provider() if provider is None else provider
     if provider == "groq":
         return os.getenv("DEEPBELL_GROQ_MODEL", "").strip() or DEFAULT_GROQ_MODEL
+    if provider == "ollama":
+        return os.getenv("DEEPBELL_OLLAMA_MODEL", "").strip() or DEFAULT_OLLAMA_MODEL
     if provider == "gemini":
         return os.getenv("GEMINI_MODEL", "").strip() or DEFAULT_GEMINI_MODEL
     return ""
@@ -70,8 +83,11 @@ def load_llm(relearn: bool) -> None:
     try:
         import langchain_core.prompts  # noqa: F401
 
-        if get_provider() == "groq":
+        provider = get_provider()
+        if provider == "groq":
             import langchain_groq  # noqa: F401
+        elif provider == "ollama":
+            import langchain_ollama  # noqa: F401
         else:
             import langchain_google_genai  # noqa: F401
     except Exception as e:
@@ -89,7 +105,7 @@ def load_llm(relearn: bool) -> None:
 def generate_ai_report(
     api_key: str, rows: list[dict], incident: str = "", context: str = ""
 ) -> str:
-    """Ask the provider in use (Groq or Gemini, through LangChain) for an RCA report.
+    """Ask the provider in use (Groq, Gemini or a local Ollama model, through LangChain) for an RCA report.
 
     Imported lazily. Both providers get the same prompt and a low temperature.
     """
@@ -100,6 +116,19 @@ def generate_ai_report(
         from langchain_groq import ChatGroq
 
         llm = ChatGroq(model=get_model("groq"), temperature=0.2, api_key=api_key)
+    elif provider == "ollama":
+        from langchain_ollama import ChatOllama
+
+        llm = ChatOllama(
+            model=get_model("ollama"),
+            temperature=0.2,
+            base_url=os.getenv("OLLAMA_BASE_URL", "").strip() or DEFAULT_OLLAMA_URL,
+            client_kwargs={
+                "timeout": float(
+                    os.getenv("DEEPBELL_OLLAMA_TIMEOUT_SEC", "") or DEFAULT_OLLAMA_TIMEOUT_SEC
+                )
+            },
+        )
     else:
         from langchain_google_genai import ChatGoogleGenerativeAI
 

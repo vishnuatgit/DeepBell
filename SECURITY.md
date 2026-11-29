@@ -18,7 +18,7 @@ The live demo runs with `PUBLIC_DEMO=1`. In that mode:
 - `POST /api/settings/apikey` returns 403 and the Settings view is hidden, so a visitor cannot set or read an API key. The keys (`GROQ_API_KEY`, `GOOGLE_API_KEY`), if any, come only from the host's environment; the app never writes a key to disk, to its logs or to a report.
 - The crash fault returns 403.
 - No `.env` file is read. The app never writes `.env` in any mode.
-- LLM-written reports are limited to one every 30 s and 30 per UTC day (`DEEPBELL_AI_REPORTS_PER_DAY`), counted together whichever provider (Groq or Gemini) is used; past that, reports are written from the built-in template. Manual report generation has a 30 s cooldown (HTTP 429 with `Retry-After`).
+- LLM-written reports are limited to one every 30 s and 30 per UTC day (`DEEPBELL_AI_REPORTS_PER_DAY`), counted together whichever provider (Groq or Gemini) is used. The local Ollama provider is opt-in and disabled in the public demo; past that, reports are written from the built-in template. Manual report generation has a 30 s cooldown (HTTP 429 with `Retry-After`).
 - Chaos faults are capped (5 s CPU spike, 60 MB per leak, 120 MB held) with shared cooldowns, and leaked memory is released after 5 minutes.
 
 ## Known limits (by design, not vulnerabilities)

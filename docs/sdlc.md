@@ -46,7 +46,7 @@ Every user and system flow, with the functions involved, is in [process-flows.md
 
 ## 4. Testing
 
-`pytest --collect-only -q` (run in `.venv`) collects 200 tests (29 Nov 2026). The grouping below is by test file, so each level is a judgement based on the [README](../README.md) test section and the file names.
+`pytest --collect-only -q` (run in `.venv`) collects 206 tests (29 Nov 2026). The grouping below is by test file, so each level is a judgement based on the [README](../README.md) test section and the file names.
 
 | Level | What it covers | Where | Count |
 |---|---|---|---|
@@ -61,7 +61,7 @@ Every user and system flow, with the functions involved, is in [process-flows.md
 | Evaluation | Report faithfulness checker: 30 template reports must pass every check, and each kind of planted error must be caught | [test_report_eval.py](../tests/test_report_eval.py) | 21 |
 | Security | Security headers and the CSP the dashboard runs under | [test_security.py](../tests/test_security.py) | 11 |
 | Security | Gemini limits on the public demo and the report cooldown | [test_abuse_limits.py](../tests/test_abuse_limits.py) | 5 |
-| Unit and API | LLM provider choice (Groq or Gemini), shared caps, report attribution, `report_eval --llm` | [test_llm_providers.py](../tests/test_llm_providers.py) | 18 |
+| Unit and API | LLM provider choice (Groq, Gemini, opt-in Ollama), shared caps, report attribution, `report_eval --llm` | [test_llm_providers.py](../tests/test_llm_providers.py) | 24 |
 | CI only | Container smoke test in public demo mode | [ci.yml](../.github/workflows/ci.yml) | 4 curl checks |
 | CI only | `ruff check` and `ruff format --check` | [ci.yml](../.github/workflows/ci.yml) | not counted |
 | CI only | `pip-audit -r target_app/requirements.txt` | [ci.yml](../.github/workflows/ci.yml) | not counted |

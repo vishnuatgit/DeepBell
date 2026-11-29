@@ -28,6 +28,7 @@ const CONFIDENCE_TONES = { high: 'ok', medium: 'warn', low: 'info', unknown: 'ne
 const SOURCE_LABELS = {
     gemini: ['Gemini via LangChain', 'violet'],
     groq: ['Groq via LangChain', 'violet'],
+    ollama: ['Ollama (local) via LangChain', 'violet'],
     template: ['Built-in template', 'info'],
     'template-fallback': ['Template fallback (AI call failed)', 'warn'],
     example: ['Example, synthetic data', 'neutral'],

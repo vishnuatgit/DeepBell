@@ -38,9 +38,11 @@ and each failure):
 
 import argparse
 import json
+import os
 import random
 import re
 import sys
+import time
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -476,7 +478,7 @@ def run_template(per_kind: int) -> tuple[dict, int, int, list[str]]:
     return summarise(all_results), len(all_results), whole, failures
 
 
-def run_llm(n: int) -> int:
+def run_llm(n: int, save_dir: str | None = None) -> int:
     """Generate N reports with the configured provider (Groq or Gemini) and score them."""
     from deepbell import llm
 
@@ -484,14 +486,17 @@ def run_llm(n: int) -> int:
     if not api_key:
         print(
             "No LLM key is configured: GROQ_API_KEY is not set and GOOGLE_API_KEY is not set "
-            "(DEEPBELL_LLM_PROVIDER picks between them), so no AI reports were generated.",
+            "(DEEPBELL_LLM_PROVIDER picks between them; ollama needs no key), "
+            "so no AI reports were generated.",
             file=sys.stderr,
         )
         return 2
     provider, model = llm.get_provider(), llm.get_model()
     print(f"Provider: {llm.PROVIDER_NAMES[provider]}; model: {model}")
 
-    all_results, failures, skipped = [], [], 0
+    all_results, failures, skipped, seconds = [], [], 0, []
+    if save_dir:
+        os.makedirs(save_dir, exist_ok=True)
     sims = [(SIM_KINDS[i % 3], i // 3) for i in range(n)]
     for kind, seed in sims:
         incident, rows = simulate_incident(kind, seed)
@@ -508,6 +513,7 @@ def run_llm(n: int) -> int:
             ],
         )
         context = reports.incident_context(incident["detail"], incident["timeline"], likely)
+        started = time.perf_counter()
         try:
             text = llm.generate_ai_report(api_key, rows, incident["label"], context)
         except Exception as e:
@@ -515,7 +521,13 @@ def run_llm(n: int) -> int:
             message = str(e).replace(api_key, "[key]")[:200]
             print(f"{kind} seed {seed}: generation failed ({type(e).__name__}: {message}); skipped")
             continue
+        took = time.perf_counter() - started
+        seconds.append(took)
+        print(f"{kind} seed {seed}: report written in {took:.1f} s")
         report = reports.label_ai_report(text, context, provider, model)
+        if save_dir:
+            with open(os.path.join(save_dir, f"{kind}-{seed}.md"), "w", encoding="utf-8") as f:
+                f.write(report)
         results = evaluate(report, incident, rows, "llm")
         all_results.append(results)
         for r in results:
@@ -525,7 +537,10 @@ def run_llm(n: int) -> int:
         print("No report could be generated.", file=sys.stderr)
         return 2
     whole = sum(1 for r in all_results if all(x.passed for x in r))
-    print(f"{len(all_results)} reports scored, {skipped} skipped\n")
+    print(f"\n{len(all_results)} reports scored, {skipped} skipped")
+    print(
+        f"Wall time: {sum(seconds) / len(seconds):.1f} s per report ({sum(seconds):.0f} s total)\n"
+    )
     print(render(summarise(all_results), len(all_results), whole))
     if failures:
         print("\nFailures:")
@@ -543,11 +558,12 @@ def main(argv=None) -> int:
         type=int,
         metavar="N",
         help="generate N reports with the configured provider (needs GROQ_API_KEY or "
-        "GOOGLE_API_KEY); --gemini is an alias",
+        "GOOGLE_API_KEY, or DEEPBELL_LLM_PROVIDER=ollama); --gemini is an alias",
     )
+    parser.add_argument("--save-dir", help="with --llm: write each generated report here")
     args = parser.parse_args(argv)
     if args.llm:
-        return run_llm(args.llm)
+        return run_llm(args.llm, args.save_dir)
     table, total, whole, failures = run_template(args.per_kind)
     print(
         f"Template reports for {total} simulated incidents ({args.per_kind} per kind: "

@@ -240,9 +240,11 @@ def incident_context(
 
 
 def label_ai_report(content: str, context: str, provider: str = "gemini", model: str = "") -> str:
-    """Mark an LLM report (Groq or Gemini) as AI-written and attach the evidence it was given."""
-    name = {"groq": "Groq", "gemini": "Gemini"}.get(provider, "Gemini")
-    written_by = f"{name} (AI-written)" + (f", model `{model}`" if model else "")
+    """Mark an LLM report (Groq, Gemini or a local Ollama model) as AI-written and attach the evidence it was given."""
+    names = {"groq": "Groq", "gemini": "Gemini", "ollama": "Ollama (local, AI-written)"}
+    name = names.get(provider, "Gemini")
+    who = name if provider == "ollama" else f"{name} (AI-written)"
+    written_by = who + (f", model `{model}`" if model else "")
     parts = [
         f"> **Generator:** {written_by}. Check its claims against the evidence it was "
         "given, listed at the end.",
@@ -275,6 +277,8 @@ def report_source(content: str) -> str:
         return "template"
     if "**Generator:** Groq" in content:
         return "groq"
+    if "**Generator:** Ollama" in content:
+        return "ollama"
     return "gemini"
 
 

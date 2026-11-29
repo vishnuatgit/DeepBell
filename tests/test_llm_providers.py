@@ -201,3 +201,78 @@ def test_report_eval_llm_prints_provider_table_and_failures(keys, monkeypatch, c
     assert "| sections |" in out
     assert "Failures:" in out and "sections: missing" in out
     assert "g-key" not in out
+
+
+def test_ollama_is_opt_in_only(keys):
+    keys()
+    assert llm.get_provider() == ""  # nothing set: not auto-selected
+    keys(groq="g-key", gemini="x-key")
+    assert llm.get_provider() == "groq"
+    keys(provider="ollama")
+    assert llm.get_provider() == "ollama"
+    assert llm.get_api_key() == "local"
+    assert llm.describe() == "Ollama qwen2.5:3b"
+    keys(groq="g-key", provider="ollama")
+    assert llm.get_provider() == "ollama"
+
+
+def test_ollama_model_can_be_changed(keys, monkeypatch):
+    keys(provider="ollama")
+    monkeypatch.setenv("DEEPBELL_OLLAMA_MODEL", "llama3.2:3b")
+    assert llm.get_model() == "llama3.2:3b"
+
+
+def test_ollama_is_disabled_in_the_public_demo(keys):
+    keys(provider="ollama", public=True)
+    assert llm.get_provider() == ""
+    assert llm.get_api_key() == ""
+    assert llm.describe() == "template"
+
+
+def install_fake_ollama(monkeypatch, reply="# AI report\n\nbody"):
+    seen = {}
+
+    class FakeChatOllama:
+        def __init__(self, **kwargs):
+            seen.update(kwargs)
+
+        def __call__(self, prompt_value, *args, **kwargs):
+            seen["prompt"] = prompt_value.to_string()
+            return types.SimpleNamespace(content=reply)
+
+    module = types.ModuleType("langchain_ollama")
+    module.ChatOllama = FakeChatOllama
+    monkeypatch.setitem(sys.modules, "langchain_ollama", module)
+    return seen
+
+
+def test_generate_ai_report_uses_chatollama(keys, monkeypatch):
+    keys(provider="ollama")
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://example.invalid:1234")
+    monkeypatch.setenv("DEEPBELL_OLLAMA_TIMEOUT_SEC", "42")
+    seen = install_fake_ollama(monkeypatch)
+    rows = [{"timestamp": "2026-11-20T12:00:00Z", "cpu": 5.0, "ram": 130.0, "status": "Normal"}]
+    assert llm.generate_ai_report("local", rows, "Memory leak", "ctx").startswith("# AI report")
+    assert seen["model"] == "qwen2.5:3b"
+    assert seen["temperature"] == 0.2
+    assert seen["base_url"] == "http://example.invalid:1234"
+    assert seen["client_kwargs"] == {"timeout": 42.0}
+    assert "Memory leak" in seen["prompt"]
+
+
+def test_report_names_the_ollama_model(keys, monkeypatch, client):
+    keys(provider="ollama")
+    monkeypatch.setattr(llm, "generate_ai_report", lambda *a: "# AI report\n\nbody")
+    with open(rca.generate_rca_report_task(), encoding="utf-8") as f:
+        text = f.read()
+    assert "**Generator:** Ollama (local, AI-written), model `qwen2.5:3b`" in text
+    assert reports.report_source(text) == "ollama"
+
+
+def test_report_eval_llm_uses_ollama_when_selected(keys, monkeypatch, capsys):
+    keys(provider="ollama")
+    monkeypatch.setattr(llm, "generate_ai_report", lambda *a: "# AI report\n\nCPU hit 99.9%.")
+    assert ev.main(["--llm", "3"]) == 0
+    out = capsys.readouterr().out
+    assert "Provider: Ollama; model: qwen2.5:3b" in out
+    assert "s per report" in out

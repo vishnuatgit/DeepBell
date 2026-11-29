@@ -21,6 +21,8 @@ os.environ.pop("DEEPBELL_CPU_CORES", None)
 os.environ["GOOGLE_API_KEY"] = ""
 os.environ["GROQ_API_KEY"] = ""
 os.environ["DEEPBELL_LLM_PROVIDER"] = ""
+os.environ["DEEPBELL_OLLAMA_MODEL"] = ""
+os.environ["OLLAMA_BASE_URL"] = ""
 
 
 @pytest.fixture()
