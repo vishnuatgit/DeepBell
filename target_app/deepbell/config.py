@@ -93,6 +93,11 @@ MAX_LEAK_MB = 120
 MAX_LEAK_STEP_MB = 60
 FAULT_COOLDOWN_SEC = 20
 REPORT_COOLDOWN_SEC = 30
+# Public demo only: the Gemini key is shared by every visitor, so AI-written reports are limited
+# to one per AI_MIN_INTERVAL_SEC and AI_REPORTS_PER_DAY per UTC day (counted in memory, so a
+# restart resets it). Past either limit the report is written from the template instead.
+AI_MIN_INTERVAL_SEC = 30
+AI_REPORTS_PER_DAY = int(os.getenv("DEEPBELL_AI_REPORTS_PER_DAY", "30") or 30)
 # Leaked memory is freed automatically after this long, so a closed browser tab cannot keep
 # the shared demo in an incident forever.
 LEAK_AUTO_RELEASE_SEC = 300
