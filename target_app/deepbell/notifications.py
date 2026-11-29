@@ -36,12 +36,15 @@ def message(event: dict) -> str:
 
 def post_json(url: str, payload: dict) -> None:
     """POST the payload as JSON. Raises on a network error or a non-2xx answer."""
+    if urlparse(url).scheme not in ("http", "https"):
+        raise ValueError("The webhook URL must be http or https.")
     request = urllib.request.Request(
         url,
         data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json", "User-Agent": USER_AGENT},
     )
-    with urllib.request.urlopen(request, timeout=config.WEBHOOK_TIMEOUT_SEC):
+    # Scheme checked above (no file: or ftp:); the URL is operator-set, never from a request.
+    with urllib.request.urlopen(request, timeout=config.WEBHOOK_TIMEOUT_SEC):  # nosec B310  # nosemgrep
         pass
 
 

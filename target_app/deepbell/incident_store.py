@@ -13,6 +13,7 @@ from . import config, db, runtime, timeutil
 INCIDENT_COLUMNS = (
     "id, kind, status, started_at, detected_at, resolved_at, detail, report, timeline"
 )
+INCIDENT_COLUMN_NAMES = frozenset(INCIDENT_COLUMNS.split(", "))
 # Timeline events are sorted by time; events in the same second keep this logical order.
 EVENT_ORDER = {
     "fault": 0,
@@ -80,6 +81,9 @@ def update_incident(incident_id: int | None, event: tuple[str, str] | None = Non
     """Set columns of one incident and optionally append (type, text) to its timeline."""
     if incident_id is None:
         return
+    unknown = set(fields) - INCIDENT_COLUMN_NAMES
+    if unknown:
+        raise ValueError(f"Unknown incident column: {sorted(unknown)}")
     with runtime.incident_lock:
         conn = db.get_metrics_db()
         try:
@@ -94,10 +98,11 @@ def update_incident(incident_id: int | None, event: tuple[str, str] | None = Non
                 events.append({"at": at, "type": event[0], "text": event[1]})
                 fields["timeline"] = json.dumps(events)
             if fields:
-                # Column names come from the callers in this module, never from a request.
+                # Column names are checked against the known columns, so only values (bound
+                # as parameters) can ever come from outside this module.
                 assignments = ", ".join(f"{column} = ?" for column in fields)
                 conn.execute(
-                    f"UPDATE incidents SET {assignments} WHERE id = ?",
+                    f"UPDATE incidents SET {assignments} WHERE id = ?",  # nosec B608
                     (*fields.values(), incident_id),
                 )
                 conn.commit()
@@ -110,7 +115,8 @@ def get_incident(incident_id: int) -> dict | None:
     conn = db.get_metrics_db()
     try:
         row = conn.execute(
-            f"SELECT {INCIDENT_COLUMNS} FROM incidents WHERE id = ?", (incident_id,)
+            f"SELECT {INCIDENT_COLUMNS} FROM incidents WHERE id = ?",  # nosec B608
+            (incident_id,),
         ).fetchone()
     finally:
         conn.close()
@@ -121,7 +127,8 @@ def list_incidents(limit: int = 20) -> list[dict]:
     conn = db.get_metrics_db()
     try:
         rows = conn.execute(
-            f"SELECT {INCIDENT_COLUMNS} FROM incidents ORDER BY id DESC LIMIT ?", (limit,)
+            f"SELECT {INCIDENT_COLUMNS} FROM incidents ORDER BY id DESC LIMIT ?",  # nosec B608
+            (limit,),
         ).fetchall()
     finally:
         conn.close()
