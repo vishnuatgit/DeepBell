@@ -2,7 +2,7 @@
 
 **Catches what breaks in a running app, finds the likely cause and writes the incident report.** A mini SRE lab in FastAPI: it detects its own CPU and memory anomalies, explains each incident and restores from snapshots.
 
-Monitoring usually stops at an alert. DeepBell practises the steps after it: **detect → report → recover**. A background thread samples the service's own CPU and memory every 2 s, a baseline check plus an Isolation Forest flags anomalies and opens de-duplicated incidents, each incident gets a Markdown report (Google Gemini through LangChain when a key is set, a built-in template otherwise), and rolling SQLite snapshots give one-click rollback. A capped Chaos Lab lets you break it on purpose.
+Monitoring usually stops at an alert. DeepBell practises the steps after it: **detect → report → recover**. A background thread samples the service's own CPU and memory every 2 s, a baseline check plus an Isolation Forest flags anomalies and opens de-duplicated incidents, each incident gets a Markdown report (Groq or Google Gemini through LangChain when a key is set, a built-in template otherwise), and rolling SQLite snapshots give one-click rollback. A capped Chaos Lab lets you break it on purpose.
 
 [![CI](https://github.com/vishnuatgit/DeepBell/actions/workflows/ci.yml/badge.svg)](https://github.com/vishnuatgit/DeepBell/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12-blue)
@@ -24,7 +24,7 @@ The demo is one shared instance on Render's free plan: everyone sees the same te
 - **Self-monitoring watchdog.** A background thread samples the process's own CPU and resident memory every 2 s with `psutil` and scores each sample against a learned baseline (see [Detection logic](#detection-logic)).
 - **Incidents and timelines.** Every incident records when it started (the injected fault, or its first anomalous sample), when it was detected and when it resolved, plus the reports and recovery actions in between. The Incidents view lists them with filters and shows each one's time to detect and time to recover, a lifecycle bar drawn to scale and its timeline. Times are computed from the server's own timestamps and labelled as demo measurements.
 - **Likely cause.** Each incident detail shows one merged timeline (fault injected, first anomalous sample, alerts going pending, firing and resolved, incident opened, report written, snapshot restored, incident closed, each with its offset from the start) and a "likely cause" panel: the most probable trigger, the evidence, what was checked and not found, and a confidence level (high, medium, low or unknown) from a few explainable rules. It is labelled a heuristic: a fault of the matching kind injected within 10 s of the first anomalous sample gives high confidence, and with no recorded fault the answer is "unknown". It is also in the Markdown report. See [docs/walkthroughs/03-incident-correlation.md](docs/walkthroughs/03-incident-correlation.md).
-- **Incident reports.** Each incident gets a Markdown report: a deterministic built-in template by default, or Google Gemini when `GOOGLE_API_KEY` is set (with the template as fallback). Gemini is given the incident's detail, timeline and likely cause as well as the telemetry, is told to use only that data and state its confidence, and its report opens with an AI-written label and ends with the evidence it was given. The template describes only the incident's own fault: a database report never borrows a memory leak's samples. Every report is labelled with what wrote it (Gemini, template, template fallback, or the example written at startup) and downloads as `.md` with the incident's timeline and measured times appended.
+- **Incident reports.** Each incident gets a Markdown report: a deterministic built-in template by default, or an LLM when a key is set: Groq (`GROQ_API_KEY`) or Google Gemini (`GOOGLE_API_KEY`), with the template as fallback. The model is given the incident's detail, timeline and likely cause as well as the telemetry, is told to use only that data and state its confidence, and its report opens with an AI-written label and ends with the evidence it was given. The template describes only the incident's own fault: a database report never borrows a memory leak's samples. Every report is labelled with what wrote it (Groq with its model, Gemini with its model, template, template fallback, or the example written at startup) and downloads as `.md` with the incident's timeline and measured times appended.
 - **Alert rules.** Rules in [`target_app/alert_rules.json`](target_app/alert_rules.json) (metric, `>` or `<`, threshold, for-duration, severity) are checked on every sample and move through pending, firing and resolved. The shipped rules fire on each Chaos Lab fault. The Alerts view shows each rule's state and the recent changes; `GET /api/alerts` returns the same. Set `DEEPBELL_ALERT_WEBHOOK_URL` to post firing and resolved alerts to a Slack or Discord webhook (rate-limited, sent from a background thread); without it they are only logged. See [docs/walkthroughs/02-alert-rules.md](docs/walkthroughs/02-alert-rules.md).
 - **Status strip.** Uptime-style bars for the last 30 minutes, built from the metrics history: healthy, flagged samples without an incident, incident open, synthetic warm-up, no data. A bar with an incident links to it.
 - **Live Telemetry.** CPU and memory over 2 or 10 minutes, the detector's baseline and streaks, and a CPU-against-memory scatter plot that shows which samples crossed an alert line and became candidates for the Isolation Forest.
@@ -48,7 +48,7 @@ flowchart LR
         sampler --> metrics[("metrics.db<br/>samples, incidents")]
         detector -->|"open / close"| incidents["Incidents<br/>timeline, TTD, TTR"]
         incidents --> metrics
-        incidents --> reporter["Report writer<br/>template or Gemini"]
+        incidents --> reporter["Report writer<br/>template, Groq or Gemini"]
         reporter --> reports[("reports/*.md")]
         sampler -->|"integrity check"| appdb[("app.db<br/>sample transactions")]
         appdb --> snapper["Snapshot thread<br/>every 30 s if changed"]
@@ -115,7 +115,7 @@ The benchmark says nothing about the reports. `target_app/report_eval.py` is a d
 
 | Check | A report fails if |
 |---|---|
-| sections | a section its writer promises is missing (template: Summary, Likely cause, Recommended actions; Gemini: the five sections the prompt asks for) |
+| sections | a section its writer promises is missing (template: Summary, Likely cause, Recommended actions; LLM: the five sections the prompt asks for) |
 | incident | the incident type is not named, or a `#id` is not the incident's id |
 | fault | the timeline has an injected fault and the report never mentions a fault |
 | times | a timestamp or clock time is not one of the record's times |
@@ -123,7 +123,7 @@ The benchmark says nothing about the reports. `target_app/report_eval.py` is a d
 | metrics | a value with `%` or `MB` is not a telemetry value, a min, mean or max, a spread of them, or a number in the record |
 | numbers | any other number is not in the record or derived from it (integers 0 to 10 are always allowed) |
 
-The module docstring lists the exact rules. The tests (`tests/test_report_eval.py`) also check that each kind of error is caught, by editing a known-good report (a wrong time to detect, a shifted timestamp, an invented memory value, an invented count, a dropped section, a wrong incident type or id) and a Gemini-style report.
+The module docstring lists the exact rules. The tests (`tests/test_report_eval.py`) also check that each kind of error is caught, by editing a known-good report (a wrong time to detect, a shifted timestamp, an invented memory value, an invented count, a dropped section, a wrong incident type or id) and an LLM-style report.
 
 Template reports for 30 simulated incidents (10 each of CPU spike, memory leak and database corruption; the CPU and memory ones come from the benchmark's real `Detector`, seeds 0 to 9), including the timeline and measured times that a download appends. Command: `.venv/Scripts/python target_app/report_eval.py`, run on 2026-11-29. It runs in CI and the build fails below 100 %.
 
@@ -138,9 +138,11 @@ Template reports for 30 simulated incidents (10 each of CPU spike, memory leak a
 | numbers | 30/30 | 100.0% |
 | all checks on one report | 30/30 | 100.0% |
 
-To score Gemini reports, which is not part of CI, set `GOOGLE_API_KEY` in your own shell and run `.venv/Scripts/python target_app/report_eval.py --gemini 6`. It generates that many reports with the app's real prompt for simulated incidents and prints the pass rate per check and each failure. **There are no Gemini results in this README:** the command was written and tested for its no-key path only, because no API key was used when this was added.
+To score LLM-written reports, which is not part of CI, set `GROQ_API_KEY` (or `GOOGLE_API_KEY` for Gemini; `DEEPBELL_LLM_PROVIDER` picks one if both are set) in your own shell and run `.venv/Scripts/python target_app/report_eval.py --llm 6` (`--gemini` is an alias). It generates that many reports with the app's real prompt for simulated incidents, two per incident kind for 6, prints the provider and model it used, the pass rate per check and each failure, and exits 2 with a message if no key is set.
 
-Limitations: the template is generated from the same record the checker reads, so 100 % there shows the checker and the template agree and that regressions are caught, not that the template is wise. The checks test whether stated facts are supported, not whether the analysis is good, and a report can pass while being unhelpful. Numbers from 0 to 10 are not checked, so an invented small count passes. The incidents are simulated, with sub-minute timelines and a fixed 15-sample window, and the telemetry window the checker uses is the one the report was given. Prose such as "95th percentile" or "30 s" quoted from general knowledge fails the numbers and durations checks even when it is harmless, which will make the Gemini pass rate look lower than the reports deserve.
+**There are no LLM results in this README yet:** they will be added from a real run with a Groq key.
+
+Limitations: the template is generated from the same record the checker reads, so 100 % there shows the checker and the template agree and that regressions are caught, not that the template is wise. The checks test whether stated facts are supported, not whether the analysis is good, and a report can pass while being unhelpful. Numbers from 0 to 10 are not checked, so an invented small count passes. The incidents are simulated, with sub-minute timelines and a fixed 15-sample window, and the telemetry window the checker uses is the one the report was given. Prose such as "95th percentile" or "30 s" quoted from general knowledge fails the numbers and durations checks even when it is harmless, which will make an LLM's pass rate look lower than the reports deserve.
 
 ## Safety in public demo mode
 
@@ -149,7 +151,7 @@ Set `PUBLIC_DEMO=1` (the Render Blueprint does) when the app is reachable by any
 - `POST /api/settings/apikey` and the crash fault return 403, the Settings view is hidden, and no `.env` file is read. The app never writes `.env` in any mode.
 - The guided demo runs in a server thread, one run at a time, with a 20 s cooldown after each run. A second visitor watches the run in progress instead of starting another, and a closed browser tab cannot leave a fault behind. If another visitor's leak or corruption is still in place after 15 s, the demo clears it (anyone can, from the Chaos Lab or the Time Machine) and says so.
 - Leaked memory is released automatically after 5 minutes.
-- Gemini-written reports are limited to one every 30 s and 30 per UTC day (`DEEPBELL_AI_REPORTS_PER_DAY`), because every visitor shares the one key. Past a limit the report is written from the template and says why. The count is kept in memory, so a restart resets it.
+- LLM-written reports (Groq or Gemini) are limited to one every 30 s and 30 per UTC day in total (`DEEPBELL_AI_REPORTS_PER_DAY`), because every visitor shares the one key; the budget is shared by both providers. Past a limit the report is written from the template and says why. The count is kept in memory, so a restart resets it.
 - Every response carries a Content-Security-Policy (scripts only from the app and two pinned, integrity-checked jsDelivr files; no inline script or style), `frame-ancestors 'none'`, `nosniff`, a referrer policy and, over HTTPS, HSTS. The interactive docs at `/docs` use a looser policy. See [SECURITY.md](SECURITY.md) for how to report a problem.
 
 The caps and cooldowns apply in every mode:
@@ -174,7 +176,7 @@ cd DeepBell
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r target_app/requirements.txt
-cp .env.example .env               # optional; add GOOGLE_API_KEY for AI reports
+cp .env.example .env               # optional; add GROQ_API_KEY or GOOGLE_API_KEY for AI reports
 python run_all.py
 ```
 
@@ -191,7 +193,7 @@ docker build -t deepbell .
 docker run --rm -p 8000:8000 -e PUBLIC_DEMO=1 deepbell
 ```
 
-The image is based on `python:3.11-slim`, runs as an unprivileged user and starts a single uvicorn worker (the app keeps its state and background threads in one process). It listens on `$PORT` (default 8000) and keeps its data in `/app/var`. Drop `-e PUBLIC_DEMO=1` to enable the crash fault and the Settings view; add `-e GOOGLE_API_KEY=...` for AI reports. `.dockerignore` keeps `.env`, local data and development files out of the image.
+The image is based on `python:3.11-slim`, runs as an unprivileged user and starts a single uvicorn worker (the app keeps its state and background threads in one process). It listens on `$PORT` (default 8000) and keeps its data in `/app/var`. Drop `-e PUBLIC_DEMO=1` to enable the crash fault and the Settings view; add `-e GROQ_API_KEY=...` (or `-e GOOGLE_API_KEY=...`) for AI reports. `.dockerignore` keeps `.env`, local data and development files out of the image.
 
 ## Monitoring with Prometheus and Grafana
 
@@ -211,7 +213,7 @@ ruff check . && ruff format --check .
 pytest --cov=target_app
 ```
 
-182 tests (about 50 s without coverage). They use temporary directories, disable the background threads (or drive them with a fake clock) and replace the Gemini call with stubs, so they never touch the network. They cover the detector (jitter, spikes, held leaks, baseline refresh, warm-up), incident timelines and measured times, the live pipeline through a whole incident (and a new fault right after one resolves), the incident statistics, report sources, wording per fault kind, linking and download, the guided demo end to end (with a fast fake watchdog), the status strip, snapshots (readability, contents, freshness) and rollback, corruption detection, public demo mode, fault caps, cooldowns and auto-release, the alert rules (validation, the pending, firing and resolved states with a fake clock, webhook limits), the likely-cause rules and the merged timeline, the `/metrics` output and the monitoring files, the OpenAPI tags and the main API endpoints. They also include the detection regression gate (about 11 s), the report faithfulness checker and its error-catching tests, the security headers and the Gemini report limits. CI runs them on Python 3.11 and 3.12, lints with ruff, runs `pip-audit` on the runtime requirements, and builds and smoke-tests the Docker image. A browser check of the Content-Security-Policy (headless Edge over the DevTools protocol: every view, the guided demo, report rendering, no violations or console errors) was run by hand and is not part of CI.
+200 tests (about 60 s without coverage). They use temporary directories, disable the background threads (or drive them with a fake clock) and replace the Groq and Gemini calls with stubs, so they never touch the network. They cover the detector (jitter, spikes, held leaks, baseline refresh, warm-up), incident timelines and measured times, the live pipeline through a whole incident (and a new fault right after one resolves), the incident statistics, report sources, wording per fault kind, linking and download, the guided demo end to end (with a fast fake watchdog), the status strip, snapshots (readability, contents, freshness) and rollback, corruption detection, public demo mode, fault caps, cooldowns and auto-release, the alert rules (validation, the pending, firing and resolved states with a fake clock, webhook limits), the likely-cause rules and the merged timeline, the `/metrics` output and the monitoring files, the OpenAPI tags and the main API endpoints. They also include the detection regression gate (about 11 s), the report faithfulness checker and its error-catching tests, the security headers, the LLM provider choice and the AI report limits. CI runs them on Python 3.11 and 3.12, lints with ruff, runs `pip-audit` on the runtime requirements, and builds and smoke-tests the Docker image. A browser check of the Content-Security-Policy (headless Edge over the DevTools protocol: every view, the guided demo, report rendering, no violations or console errors) was run by hand and is not part of CI.
 
 ## Deploy on Render
 
@@ -219,7 +221,7 @@ pytest --cov=target_app
 
 1. Push the repository to GitHub.
 2. In the Render dashboard choose **New > Blueprint** and select the repository.
-3. When asked for `GOOGLE_API_KEY`, paste a Gemini key for AI-written reports, or leave it empty for template reports.
+3. When asked for `GROQ_API_KEY` (or `GOOGLE_API_KEY`), paste a key for AI-written reports, or leave both empty for template reports.
 4. Deploy, then put the service URL in the [Live demo](#live-demo) section.
 
 `autoDeployTrigger: checksPass` redeploys after each commit whose CI checks pass. The free plan has 0.1 CPU and 512 MB of RAM and an ephemeral disk (Render docs, checked 2026-10-31), so data resets on every restart; the app seeds itself on startup (60 synthetic warm-up samples, five sample transactions and one example report labelled as an example). In a local measurement (Windows, Python 3.11, 60 s windows) DeepBell idled at about 137 MB of resident memory and 0.3 % of one core with no visitors, or 0.6 % with one dashboard open; the guided demo and the Chaos Lab add at most 120 MB.
@@ -230,7 +232,10 @@ All variables are optional. See `.env.example`.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `GOOGLE_API_KEY` | empty | Enables AI-written reports via Gemini. On local runs it can also be set in the Settings view (in memory until restart). |
+| `GROQ_API_KEY` | empty | Enables AI-written reports via Groq (free tier available). Used before a Gemini key when both are set. |
+| `DEEPBELL_LLM_PROVIDER` | empty (automatic) | `groq` or `gemini`. Automatic: Groq if `GROQ_API_KEY` is set, else Gemini if a Gemini key is set, else the template. If the chosen provider has no key, reports use the template. |
+| `DEEPBELL_GROQ_MODEL` | `llama-3.3-70b-versatile` | Groq model for AI reports; any chat model listed at `https://api.groq.com/openai/v1/models` for your key. |
+| `GOOGLE_API_KEY` | empty | Enables AI-written reports via Gemini. On local runs it can also be set in the Settings view (in memory until restart; the Settings form is Gemini only). |
 | `GEMINI_MODEL` | `gemini-2.5-flash` | Gemini model for AI reports. |
 | `PUBLIC_DEMO` | empty (off) | Set to `1` for a public deployment (see [Safety in public demo mode](#safety-in-public-demo-mode)). |
 | `DEEPBELL_DATA_DIR` | `data/` | Folder for `app.db` and `metrics.db`. |
@@ -238,7 +243,7 @@ All variables are optional. See `.env.example`.
 | `DEEPBELL_REPORTS_DIR` | `reports/` | Folder for incident reports. |
 | `DEEPBELL_ENV_FILE` | `.env` | Settings file read at startup on local runs (never in public demo mode). |
 | `DEEPBELL_SEED` | `1` | Set to `0` to skip the startup seed data. |
-| `DEEPBELL_AI_REPORTS_PER_DAY` | `30` | Public demo only: how many Gemini reports are written per UTC day before reports fall back to the template. |
+| `DEEPBELL_AI_REPORTS_PER_DAY` | `30` | Public demo only: how many AI reports (Groq or Gemini, one shared count) are written per UTC day before reports fall back to the template. |
 | `DEEPBELL_ALERT_WEBHOOK_URL` | empty | Slack or Discord style incoming-webhook URL for alert notifications. Without it alerts are only shown in the UI and logged. Treat it as a secret: set it in the host's environment, never commit it. |
 | `DEEPBELL_ALERT_RULES_FILE` | `target_app/alert_rules.json` | Alert rules file to load instead of the shipped one. |
 | `DEEPBELL_CPU_CORES` | detected | CPU cores available to the app, used to scale CPU %. Read from the container's cgroup quota when unset. |
@@ -270,8 +275,8 @@ DeepBell/
 │   │   ├── notifications.py # Optional webhook with rate limits (otherwise just the log)
 │   │   ├── metrics.py       # Prometheus metrics served at /metrics
 │   │   ├── reports.py       # Template reports and the report files
-│   │   ├── llm.py           # Gemini via LangChain: key lookup, lazy load, AI reports
-│   │   ├── rca.py           # Writes a report in the background (Gemini or template); public demo AI limits
+│   │   ├── llm.py           # Groq or Gemini via LangChain: provider choice, key lookup, lazy load, AI reports
+│   │   ├── rca.py           # Writes a report in the background (Groq, Gemini or template); public demo AI limits
 │   │   ├── security.py      # Security-headers middleware and the Content-Security-Policy
 │   │   ├── chaos.py         # Chaos Lab faults with caps and shared cooldowns
 │   │   ├── demo.py          # The guided demo scenario
@@ -283,7 +288,7 @@ DeepBell/
 │   │                        #   alerts, metrics, incidents, reports, snapshots, settings,
 │   │                        #   demo, chaos
 │   ├── benchmark_detection.py # Reliability benchmark (also the CI regression gate)
-│   ├── report_eval.py       # Report faithfulness checker (`--gemini N` for a local Gemini run)
+│   ├── report_eval.py       # Report faithfulness checker (`--llm N` for a local Groq or Gemini run)
 │   ├── requirements.txt     # Pinned runtime dependencies
 │   ├── templates/index.html # The dashboard markup (one page, eight views, the Settings view on local runs only)
 │   └── static/              # app.js (behaviour), styles.css (dark and light themes), favicon.svg
@@ -325,7 +330,7 @@ DeepBell/
 | GET | `/api/incidents?limit=` | Incident history, newest first, with timelines and times to detect and recover |
 | GET | `/api/incidents/stats` | Incident counts and median times to detect and recover over the newest 20 |
 | GET | `/api/incidents/{id}` | One incident with its merged timeline (each event has `offset_sec`) and `likely_cause`: `trigger`, `summary`, `confidence`, `confidence_reason`, `evidence`, `not_found`, `heuristic` and `disclaimer` |
-| GET | `/api/reports` | Kept reports, newest first, with title, incident and source (`gemini`, `template`, `template-fallback`, `example`) |
+| GET | `/api/reports` | Kept reports, newest first, with title, incident and source (`groq`, `gemini`, `template`, `template-fallback`, `example`) |
 | GET | `/api/reports/latest` | Newest report (404 if none) |
 | GET | `/api/reports/{name}` | One report as JSON |
 | GET | `/api/reports/{name}/download` | One report as a Markdown file, with its incident timeline appended |
@@ -334,7 +339,7 @@ DeepBell/
 | POST | `/api/rca/generate` | Write a report now (AI or template) |
 | GET | `/api/demo` | Current or last guided-demo run and its cooldown |
 | POST | `/api/demo/start` | Start the guided demo (409 while one runs, 429 during its cooldown) |
-| POST | `/api/settings/apikey` | Form field `api_key`: set the Gemini key in memory (403 in public demo mode) |
+| POST | `/api/settings/apikey` | Form field `api_key`: set the Gemini key in memory; Groq's comes from `GROQ_API_KEY` only (403 in public demo mode) |
 | POST | `/transaction?amount=` | Insert a sample transaction (0 < amount ≤ 1,000,000; the newest 200 are kept) |
 | GET | `/transactions` | Last 10 transactions (503 while the database is unreadable) |
 | POST | `/fault/cpu_spike?duration_sec=` | Busy loop in a background thread (1 to 5 s) |
@@ -355,7 +360,7 @@ All timestamps in API responses are ISO-8601 in UTC; the UI shows them in the vi
 - At runtime the rollback is manual (or part of the guided demo); it is automatic only in the startup check.
 - There is no authentication. Public demo mode disables the dangerous endpoints and caps the rest, but any visitor can inject the capped faults and roll back the shared database. Cooldowns are global and kept in memory.
 - Open incidents, cooldowns, the guided demo, leaked memory and the alert states live in one process, so the app must run as a single worker. If the server restarts while an incident is open, that incident is marked interrupted.
-- Gemini reports are not scored in CI, and no Gemini pass rate is published here: the report checker has only been run on template reports. The public demo's AI-report limits are in memory and reset on restart.
+- LLM reports are not scored in CI; the only LLM pass rates published here are from the single local run described under Report evaluation. The public demo's AI-report limits are in memory and reset on restart.
 - Times to detect and recover are measured on injected faults in this lab and say nothing about a production system.
 - The likely cause is a heuristic: it only knows about injected faults, CPU, memory and alerts, and it can say "unknown". Alert rules are read at startup (edit the file and restart), and a failed webhook post is logged, not retried.
 
