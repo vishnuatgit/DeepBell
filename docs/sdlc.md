@@ -46,7 +46,7 @@ Every user and system flow, with the functions involved, is in [process-flows.md
 
 ## 4. Testing
 
-`pytest --collect-only -q` (run in `.venv`) collects 206 tests (29 Nov 2026). The grouping below is by test file, so each level is a judgement based on the [README](../README.md) test section and the file names.
+`pytest --collect-only -q` (run in `.venv`) collects 227 tests (30 Nov 2026), plus 15 for the `deepbell` library in `pkg_tests/`. The grouping below is by test file, so each level is a judgement based on the [README](../README.md) test section and the file names.
 
 | Level | What it covers | Where | Count |
 |---|---|---|---|
@@ -61,6 +61,8 @@ Every user and system flow, with the functions involved, is in [process-flows.md
 | Evaluation | Report faithfulness checker: 30 template reports must pass every check, and each kind of planted error must be caught | [test_report_eval.py](../tests/test_report_eval.py) | 21 |
 | Security | Security headers and the CSP the dashboard runs under | [test_security.py](../tests/test_security.py) | 11 |
 | Security | Gemini limits on the public demo and the report cooldown | [test_abuse_limits.py](../tests/test_abuse_limits.py) | 5 |
+| Security | Report rendering only through DOMPurify, the JSON data block can't be broken out of, rate limits on transactions and rollback, strict file-name patterns, webhook schemes, unknown columns rejected, no caching of live answers | [test_appsec.py](../tests/test_appsec.py) | 21 |
+| Library | The `deepbell` package (detector, sampler, monitor, FastAPI integration) and its packaging | [pkg_tests](../pkg_tests), run with `pytest -c pkg_tests/pytest.ini pkg_tests` | 15, run separately |
 | Unit and API | LLM provider choice (Groq, Gemini, opt-in Ollama), shared caps, report attribution, `report_eval --llm` | [test_llm_providers.py](../tests/test_llm_providers.py) | 24 |
 | CI only | Container smoke test in public demo mode | [ci.yml](../.github/workflows/ci.yml) | 4 curl checks |
 | CI only | `ruff check` and `ruff format --check` | [ci.yml](../.github/workflows/ci.yml) | not counted |
