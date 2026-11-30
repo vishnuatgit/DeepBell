@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-11-29)
 
 First installable release: the `deepbell` PyPI package, a small library for FastAPI self-monitoring.
 
