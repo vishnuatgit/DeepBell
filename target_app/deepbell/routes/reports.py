@@ -1,7 +1,5 @@
 """Incident reports: list, read, download and generate."""
 
-import os
-
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 
@@ -17,7 +15,7 @@ def get_reports():
     listing = []
     for name in reports.list_reports():
         try:
-            with open(os.path.join(config.REPORTS_DIR, name), encoding="utf-8") as f:
+            with open(config.path_in(config.REPORTS_DIR, name), encoding="utf-8") as f:
                 content = f.read()
         except OSError:
             continue

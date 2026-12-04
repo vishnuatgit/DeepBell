@@ -49,6 +49,21 @@ SEED_DEMO_DATA = os.getenv("DEEPBELL_SEED", "1").strip().lower() not in ("0", "f
 BACKUP_NAME_RE = re.compile(r"^app_(\d{8}_\d{6})\.db\.bak\Z")
 REPORT_NAME_RE = re.compile(r"^RCA_Report_(\d{8}_\d{6})(?:_\d+)?\.md\Z")
 
+
+def path_in(directory: str, name: str) -> str:
+    """Join a file name to its folder, refusing any result outside that folder.
+
+    Snapshot and report names are already checked against BACKUP_NAME_RE and
+    REPORT_NAME_RE; this is defence in depth, so a future caller that forgets the
+    pattern check still cannot reach another folder.
+    """
+    base = os.path.normpath(os.path.abspath(directory))
+    full = os.path.normpath(os.path.join(base, name))
+    if not full.startswith(base + os.sep):
+        raise ValueError(f"{name!r} is not inside {directory}")
+    return full
+
+
 REPO_URL = "https://github.com/vishnuatgit/DeepBell"
 AUTHOR_URL = "https://vishnuatgit.github.io"
 

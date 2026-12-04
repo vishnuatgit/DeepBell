@@ -67,7 +67,7 @@ def take_snapshot(now: datetime | None = None) -> str | None:
             data = f.read()
     digest = hashlib.sha256(data).hexdigest()
     snapshots = list_snapshots()
-    if snapshots and file_digest(os.path.join(config.BACKUP_DIR, snapshots[0])) == digest:
+    if snapshots and file_digest(config.path_in(config.BACKUP_DIR, snapshots[0])) == digest:
         return None
     name = f"app_{(now or timeutil.utcnow()):%Y%m%d_%H%M%S}.db.bak"
     if name in snapshots:
@@ -81,9 +81,9 @@ def take_snapshot(now: datetime | None = None) -> str | None:
         os.remove(tmp)
         config.logger.warning(f"Snapshot skipped, database is unreadable: {error}")
         return None
-    os.replace(tmp, os.path.join(config.BACKUP_DIR, name))
+    os.replace(tmp, config.path_in(config.BACKUP_DIR, name))
     for old in list_snapshots()[config.SNAPSHOTS_KEEP :]:
-        os.remove(os.path.join(config.BACKUP_DIR, old))
+        os.remove(config.path_in(config.BACKUP_DIR, old))
     eventlog.log_event("info", f"Snapshot taken: {name}")
     return name
 
@@ -92,7 +92,7 @@ def snapshot_info(name: str) -> dict:
     """Whether a snapshot passes quick_check, and how many transactions it holds, so the Time
     Machine can say what a rollback brings back."""
     try:
-        conn = sqlite3.connect(os.path.join(config.BACKUP_DIR, name))
+        conn = sqlite3.connect(config.path_in(config.BACKUP_DIR, name))
         try:
             check = conn.execute("PRAGMA quick_check").fetchone()
             count = conn.execute("SELECT count(*) FROM transactions").fetchone()[0]
@@ -107,14 +107,14 @@ def snapshot_info(name: str) -> dict:
 
 def restore_snapshot(name: str) -> None:
     with runtime.db_file_lock:
-        shutil.copyfile(os.path.join(config.BACKUP_DIR, name), config.DB_FILE)
+        shutil.copyfile(config.path_in(config.BACKUP_DIR, name), config.DB_FILE)
     metrics.SNAPSHOT_RESTORES.inc()
 
 
 def newest_good_snapshot() -> str | None:
     """The newest snapshot that passes an integrity check."""
     for name in list_snapshots():
-        if db.integrity_error(os.path.join(config.BACKUP_DIR, name)) is None:
+        if db.integrity_error(config.path_in(config.BACKUP_DIR, name)) is None:
             return name
     return None
 
@@ -141,7 +141,7 @@ def snapshot_is_current(name: str) -> bool:
     try:
         with runtime.db_file_lock:
             live = file_digest(config.DB_FILE)
-        return live == file_digest(os.path.join(config.BACKUP_DIR, name))
+        return live == file_digest(config.path_in(config.BACKUP_DIR, name))
     except OSError:
         return False
 
