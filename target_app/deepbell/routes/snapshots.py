@@ -15,7 +15,7 @@ def get_backups():
     backup_list = []
     for name in snapshots.list_snapshots():
         try:
-            size = os.path.getsize(os.path.join(config.BACKUP_DIR, name))
+            size = os.path.getsize(config.path_in(config.BACKUP_DIR, name))
         except OSError:
             continue
         backup_list.append(
@@ -34,7 +34,7 @@ def post_rollback(filename: str = Form(...)):
     """Manually restore the database to a selected snapshot."""
     if not config.BACKUP_NAME_RE.match(filename):
         raise HTTPException(status_code=400, detail="Invalid snapshot file name.")
-    if not os.path.exists(os.path.join(config.BACKUP_DIR, filename)):
+    if not os.path.exists(config.path_in(config.BACKUP_DIR, filename)):
         raise HTTPException(status_code=404, detail="Backup snapshot file not found.")
 
     if config.PUBLIC_DEMO:

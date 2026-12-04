@@ -183,7 +183,7 @@ def write_report(content: str, now: datetime | None = None) -> str:
     with open(path, "w", encoding="utf-8") as f:
         f.write(content)
     for old in list_reports()[config.REPORTS_KEEP :]:
-        os.remove(os.path.join(config.REPORTS_DIR, old))
+        os.remove(config.path_in(config.REPORTS_DIR, old))
     return path
 
 
@@ -209,7 +209,7 @@ def read_report(name: str) -> dict | None:
     if not config.REPORT_NAME_RE.match(name):
         return None
     try:
-        with open(os.path.join(config.REPORTS_DIR, name), encoding="utf-8") as f:
+        with open(config.path_in(config.REPORTS_DIR, name), encoding="utf-8") as f:
             content = f.read()
     except OSError:
         return None

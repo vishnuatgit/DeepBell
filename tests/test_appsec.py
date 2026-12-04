@@ -95,9 +95,20 @@ def test_file_name_patterns_reject_a_trailing_newline_and_paths(name):
     assert not config.BACKUP_NAME_RE.match(name)
 
 
-def test_report_name_pattern_rejects_a_trailing_newline():
+def test_report_names_are_strict_and_paths_stay_in_their_folder():
     assert config.REPORT_NAME_RE.match("RCA_Report_20250101_000000.md")
     assert not config.REPORT_NAME_RE.match("RCA_Report_20250101_000000.md\n")
+    # Defence in depth: even a name that skipped the pattern check cannot leave its folder.
+    inside = config.path_in(config.REPORTS_DIR, "RCA_Report_20250101_000000.md")
+    assert os.path.dirname(inside) == os.path.normpath(os.path.abspath(config.REPORTS_DIR))
+    for escape in (
+        "../app.db",
+        os.path.join("..", "..", "etc", "passwd"),
+        os.path.abspath(os.sep),
+        "..",
+    ):
+        with pytest.raises(ValueError):
+            config.path_in(config.BACKUP_DIR, escape)
 
 
 def test_public_demo_still_blocks_key_and_crash(public):
