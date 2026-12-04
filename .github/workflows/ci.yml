@@ -81,3 +81,25 @@ jobs:
           test "$code" = "403"
       - if: always()
         run: docker logs deepbell || true
+
+  deploy:
+    # Render's own auto-deploy has silently stopped more than once, so CI asks Render to
+    # deploy once every check on main has passed. The deploy-hook URL is a repository
+    # secret (Settings > Secrets and variables > Actions > RENDER_DEPLOY_HOOK_URL); without
+    # it the job skips.
+    name: Deploy to Render
+    needs: [lint, test, package, audit, docker]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Trigger the Render deploy hook
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "RENDER_DEPLOY_HOOK_URL is not set; skipping the deploy."
+            exit 0
+          fi
+          curl --fail --silent --show-error --max-time 30 -X POST "$RENDER_DEPLOY_HOOK_URL" -o /dev/null
+          echo "Render deploy triggered."
