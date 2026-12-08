@@ -74,7 +74,7 @@ Not tested: there is no user acceptance testing and no browser-driven test (no S
 
 ## 5. Deployment
 
-The [Dockerfile](../Dockerfile) builds from `python:3.11-slim`, installs the pinned requirements, runs as an unprivileged user and starts one uvicorn worker on `$PORT`. [render.yaml](../render.yaml) deploys it to Render's free plan in Singapore, with `healthCheckPath: /healthz`, `autoDeployTrigger: checksPass` and `PUBLIC_DEMO=1`. The disk is ephemeral and the app seeds itself on startup. The live demo is stated as [deepbell.onrender.com](https://deepbell.onrender.com).
+The [Dockerfile](../Dockerfile) builds from `python:3.11-slim`, installs the pinned requirements, runs as an unprivileged user and starts one uvicorn worker on `$PORT`. [render.yaml](../render.yaml) deploys it to Render's free plan in Singapore, with `healthCheckPath: /healthz`, `autoDeployTrigger: checksPass` and `PUBLIC_DEMO=1`. CI's `deploy` job also calls the service's Render deploy hook (a repository secret) once every check on `main` has passed, because the automatic trigger did not always fire. The disk is ephemeral and the app seeds itself on startup. The live demo is stated as [deepbell.onrender.com](https://deepbell.onrender.com).
 
 There is one environment: production. No staging or UAT environment is defined.
 
@@ -100,7 +100,7 @@ flowchart LR
 - **No UAT.** Nobody outside the author is recorded as having tested it. Next step: test the main tasks with three to five people and note where they get stuck.
 - **No browser-driven tests.** Front-end code is untested. Next step: add a Playwright smoke test of the guided demo.
 - **No staging environment.** Merges to `main` deploy straight to the demo. Next step: add a second Render service from a branch.
-- **Single author, so no peer review.** Pull requests are self-merged. Next step: ask a reviewer to approve changes, or enable branch protection.
+- **Single author, so no peer review.** Pull requests are self-merged. Since 2026-11-29 a ruleset requires a pull request and passing checks on `main`, and blocks force-pushes and deletion. Next step: ask a reviewer to approve changes.
 - **Some work went directly to `main`.** Next step: require pull requests on `main`.
 - **No coverage threshold.** Next step: set `--cov-fail-under` in CI.
 - **Pins age.** The runtime pins were upgraded on 2026-11-09 (0 OSV advisories) but are exact, so they will age again. Dependabot now proposes updates weekly ([dependabot.yml](../.github/dependabot.yml)), each tested in CI as a pull request.
