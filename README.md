@@ -276,7 +276,7 @@ pytest -c pkg_tests/pytest.ini pkg_tests   # the installable library (see Use De
 3. When asked for `GROQ_API_KEY` (or `GOOGLE_API_KEY`), paste a key for AI-written reports, or leave both empty for template reports.
 4. Deploy, then put the service URL in the [Live demo](#live-demo) section.
 
-`autoDeployTrigger: checksPass` redeploys after each commit whose CI checks pass. The free plan has 0.1 CPU and 512 MB of RAM and an ephemeral disk (Render docs, checked 2026-10-31), so data resets on every restart; the app seeds itself on startup (60 synthetic warm-up samples, five sample transactions and one example report labelled as an example). In a local measurement (Windows, Python 3.11, 60 s windows) DeepBell idled at about 137 MB of resident memory and 0.3 % of one core with no visitors, or 0.6 % with one dashboard open; the guided demo and the Chaos Lab add at most 120 MB.
+`autoDeployTrigger: checksPass` redeploys after each commit whose CI checks pass, and CI's `deploy` job also calls the Render deploy hook (repository secret `RENDER_DEPLOY_HOOK_URL`) once every check on `main` has passed. The free plan has 0.1 CPU and 512 MB of RAM and an ephemeral disk (Render docs, checked 2026-10-31), so data resets on every restart; the app seeds itself on startup (60 synthetic warm-up samples, five sample transactions and one example report labelled as an example). In a local measurement (Windows, Python 3.11, 60 s windows) DeepBell idled at about 137 MB of resident memory and 0.3 % of one core with no visitors, or 0.6 % with one dashboard open; the guided demo and the Chaos Lab add at most 120 MB.
 
 ### Configuration
 
