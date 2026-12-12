@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "deepbell"
-version = "0.1.0"
+version = "0.1.1"
 description = "Self-monitoring for Python services: watches its own CPU and memory, learns a baseline, opens incidents with time-to-detect and time-to-recover. One-line FastAPI integration."
 readme = "README.md"
 requires-python = ">=3.11"

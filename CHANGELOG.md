@@ -9,6 +9,10 @@ Demo app and repository only; the `deepbell` package is unchanged.
 - CI actions are pinned to commit SHAs; dependency review and OpenSSF Scorecard run on the repository.
 - Dependency updates: fastapi 0.168.0, uvicorn 0.56.0, langchain-core 1.9.4, langchain-google-genai 4.6.0; pytest 9.2.0, httpx 0.29.0 and ruff 0.17.7 (dev).
 
+## 0.1.1 (2026-12-12)
+
+- Docs: the README links are absolute, so the PyPI project page renders its images and links. No library code change.
+
 ## 0.1.0 (2026-11-29)
 
 First installable release: the `deepbell` PyPI package, a small library for FastAPI self-monitoring.
