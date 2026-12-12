@@ -7,15 +7,15 @@ Monitoring usually stops at an alert. DeepBell practises the steps after it: **d
 [![CI](https://github.com/vishnuatgit/DeepBell/actions/workflows/ci.yml/badge.svg)](https://github.com/vishnuatgit/DeepBell/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/deepbell)](https://pypi.org/project/deepbell/)
 ![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12-blue)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](https://github.com/vishnuatgit/DeepBell/blob/main/LICENSE)
 
 ## Live demo
 
-**[deepbell.onrender.com](https://deepbell.onrender.com)** (deployed from [`render.yaml`](render.yaml), see [Deploy on Render](#deploy-on-render)). Free hosting: the first visit can take about a minute to wake it up. Press **Run the guided demo** to watch it leak memory, detect it, write a report and recover.
+**[deepbell.onrender.com](https://deepbell.onrender.com)** (deployed from [`render.yaml`](https://github.com/vishnuatgit/DeepBell/blob/main/render.yaml), see [Deploy on Render](#deploy-on-render)). Free hosting: the first visit can take about a minute to wake it up. Press **Run the guided demo** to watch it leak memory, detect it, write a report and recover.
 
 The demo is one shared instance on Render's free plan: everyone sees the same telemetry and incidents, and the first visit after 15 quiet minutes takes about a minute while the service wakes up.
 
-![DeepBell's live console during the guided demo: a memory-leak incident is open, the How it works pipeline has lit up Sample, Detect and Report and shows that the demo releases the memory next, and the guided demo is on step 5 of 8](docs/screenshots/cover.png)
+![DeepBell's live console during the guided demo: a memory-leak incident is open, the How it works pipeline has lit up Sample, Detect and Report and shows that the demo releases the memory next, and the guided demo is on step 5 of 8](https://raw.githubusercontent.com/vishnuatgit/DeepBell/main/docs/screenshots/cover.png)
 
 ## Use DeepBell in your own app
 
@@ -53,7 +53,7 @@ detector = Detector()
 result = detector.observe(cpu_percent, memory_mb)
 ```
 
-`DetectorConfig` sets the thresholds (`cpu_min_delta`, `ram_min_delta_mb`, `open_after`, `close_after`, `train_window`, `refit_interval_sec`); the defaults are the demo's. Memory is bounded (a rolling sample window, 300 recent samples, 200 closed incidents). The library lives in [`src/deepbell/`](src/deepbell); the demo app in `target_app/` keeps its own copy of the same algorithm (see [CHANGELOG](CHANGELOG.md)). Releasing: [docs/releasing.md](docs/releasing.md).
+`DetectorConfig` sets the thresholds (`cpu_min_delta`, `ram_min_delta_mb`, `open_after`, `close_after`, `train_window`, `refit_interval_sec`); the defaults are the demo's. Memory is bounded (a rolling sample window, 300 recent samples, 200 closed incidents). The library lives in [`src/deepbell/`](https://github.com/vishnuatgit/DeepBell/tree/main/src/deepbell); the demo app in `target_app/` keeps its own copy of the same algorithm (see [CHANGELOG](https://github.com/vishnuatgit/DeepBell/blob/main/CHANGELOG.md)). Releasing: [docs/releasing.md](https://github.com/vishnuatgit/DeepBell/blob/main/docs/releasing.md).
 
 ## Features
 
@@ -62,20 +62,20 @@ result = detector.observe(cpu_percent, memory_mb)
 - **Guided demo.** One button runs a narrated scenario on the server: leak 60 MB, watch the watchdog open an incident and write its report, release the memory, watch the incident resolve, then corrupt the database and roll it back to a snapshot. A progress panel shows each step as it happens. It runs one scenario at a time, waits out shared cooldowns, and says why when another visitor's fault is in the way.
 - **Self-monitoring watchdog.** A background thread samples the process's own CPU and resident memory every 2 s with `psutil` and scores each sample against a learned baseline (see [Detection logic](#detection-logic)).
 - **Incidents and timelines.** Every incident records when it started (the injected fault, or its first anomalous sample), when it was detected and when it resolved, plus the reports and recovery actions in between. The Incidents view lists them with filters and shows each one's time to detect and time to recover, a lifecycle bar drawn to scale and its timeline. Times are computed from the server's own timestamps and labelled as demo measurements.
-- **Likely cause.** Each incident detail shows one merged timeline (fault injected, first anomalous sample, alerts going pending, firing and resolved, incident opened, report written, snapshot restored, incident closed, each with its offset from the start) and a "likely cause" panel: the most probable trigger, the evidence, what was checked and not found, and a confidence level (high, medium, low or unknown) from a few explainable rules. It is labelled a heuristic: a fault of the matching kind injected within 10 s of the first anomalous sample gives high confidence, and with no recorded fault the answer is "unknown". It is also in the Markdown report. See [docs/walkthroughs/03-incident-correlation.md](docs/walkthroughs/03-incident-correlation.md).
+- **Likely cause.** Each incident detail shows one merged timeline (fault injected, first anomalous sample, alerts going pending, firing and resolved, incident opened, report written, snapshot restored, incident closed, each with its offset from the start) and a "likely cause" panel: the most probable trigger, the evidence, what was checked and not found, and a confidence level (high, medium, low or unknown) from a few explainable rules. It is labelled a heuristic: a fault of the matching kind injected within 10 s of the first anomalous sample gives high confidence, and with no recorded fault the answer is "unknown". It is also in the Markdown report. See [docs/walkthroughs/03-incident-correlation.md](https://github.com/vishnuatgit/DeepBell/blob/main/docs/walkthroughs/03-incident-correlation.md).
 - **Incident reports.** Each incident gets a Markdown report: a deterministic built-in template by default, or an LLM when a key is set: Groq (`GROQ_API_KEY`) or Google Gemini (`GOOGLE_API_KEY`), with the template as fallback. The model is given the incident's detail, timeline and likely cause as well as the telemetry, is told to use only that data and state its confidence, and its report opens with an AI-written label and ends with the evidence it was given. The template describes only the incident's own fault: a database report never borrows a memory leak's samples. Every report is labelled with what wrote it (Groq with its model, Gemini with its model, template, template fallback, or the example written at startup) and downloads as `.md` with the incident's timeline and measured times appended.
-- **Alert rules.** Rules in [`target_app/alert_rules.json`](target_app/alert_rules.json) (metric, `>` or `<`, threshold, for-duration, severity) are checked on every sample and move through pending, firing and resolved. The shipped rules fire on each Chaos Lab fault. The Alerts view shows each rule's state and the recent changes; `GET /api/alerts` returns the same. Set `DEEPBELL_ALERT_WEBHOOK_URL` to post firing and resolved alerts to a Slack or Discord webhook (rate-limited, sent from a background thread); without it they are only logged. See [docs/walkthroughs/02-alert-rules.md](docs/walkthroughs/02-alert-rules.md).
+- **Alert rules.** Rules in [`target_app/alert_rules.json`](https://github.com/vishnuatgit/DeepBell/blob/main/target_app/alert_rules.json) (metric, `>` or `<`, threshold, for-duration, severity) are checked on every sample and move through pending, firing and resolved. The shipped rules fire on each Chaos Lab fault. The Alerts view shows each rule's state and the recent changes; `GET /api/alerts` returns the same. Set `DEEPBELL_ALERT_WEBHOOK_URL` to post firing and resolved alerts to a Slack or Discord webhook (rate-limited, sent from a background thread); without it they are only logged. See [docs/walkthroughs/02-alert-rules.md](https://github.com/vishnuatgit/DeepBell/blob/main/docs/walkthroughs/02-alert-rules.md).
 - **Status strip.** Uptime-style bars for the last 30 minutes, built from the metrics history: healthy, flagged samples without an incident, incident open, synthetic warm-up, no data. A bar with an incident links to it.
 - **Live Telemetry.** CPU and memory over 2 or 10 minutes, the detector's baseline and streaks, and a CPU-against-memory scatter plot that shows which samples crossed an alert line and became candidates for the Isolation Forest.
 - **Time Machine.** The SQLite database is copied every 30 s when its contents changed (newest 10 kept, each integrity-checked). The Time Machine lists each snapshot with its size, whether it passes `PRAGMA quick_check` and how many transactions it holds, says whether the newest one holds the current data, and restores any of them in one click after a confirmation. A corrupt database is restored automatically at startup.
 - **Chaos Lab.** Inject a CPU spike, a memory leak, database corruption or (locally) a hard crash, each with its caps and what to watch for shown on the card, and watch the pipeline, the charts and the event log react. On a phone the page scrolls to the live results after an injection.
 - **Dashboard.** One Jinja template, one stylesheet and vanilla JavaScript with no build step; Chart.js and marked come from a CDN at pinned versions with subresource integrity. Dark theme by default with a light theme, toasts and confirmations for every fault, a "Connection lost" state that pauses every action while the server restarts, and a layout that works down to 360 px. Keyboard focus survives the live updates, screen readers hear state changes (not every new number), and reduced-motion settings are respected.
 
-![Key numbers and live charts after a guided demo run: median time to detect and to recover, CPU and memory with the learned baseline, the alert line, flagged samples and shaded incident spans, and the 30-minute status strip](docs/screenshots/overview.png)
+![Key numbers and live charts after a guided demo run: median time to detect and to recover, CPU and memory with the learned baseline, the alert line, flagged samples and shaded incident spans, and the 30-minute status strip](https://raw.githubusercontent.com/vishnuatgit/DeepBell/main/docs/screenshots/overview.png)
 
 <p>
-  <img src="docs/screenshots/incident.png" alt="Incidents view: a memory-leak incident with its time to detect, time to recover, lifecycle bar and timeline" width="68%">
-  <img src="docs/screenshots/mobile.png" alt="The overview on a 390 px wide phone screen" width="28%">
+  <img src="https://raw.githubusercontent.com/vishnuatgit/DeepBell/main/docs/screenshots/incident.png" alt="Incidents view: a memory-leak incident with its time to detect, time to recover, lifecycle bar and timeline" width="68%">
+  <img src="https://raw.githubusercontent.com/vishnuatgit/DeepBell/main/docs/screenshots/mobile.png" alt="The overview on a 390 px wide phone screen" width="28%">
 </p>
 
 ## How it works
@@ -106,7 +106,7 @@ flowchart LR
 
 Incident history is kept in `metrics.db`, not `app.db`, so corrupting or rolling back the application database never rewrites it.
 
-Every user flow (landing, guided demo, each fault, incidents and reports, the Time Machine, reconnecting) and every system flow (startup, sampling and detection, the incident lifecycle, reports, snapshots, rollback, the live pipeline) is documented step by step, with diagrams, files, functions and error paths, in [docs/process-flows.md](docs/process-flows.md).
+Every user flow (landing, guided demo, each fault, incidents and reports, the Time Machine, reconnecting) and every system flow (startup, sampling and detection, the incident lifecycle, reports, snapshots, rollback, the live pipeline) is documented step by step, with diagrams, files, functions and error paths, in [docs/process-flows.md](https://github.com/vishnuatgit/DeepBell/blob/main/docs/process-flows.md).
 
 ## Detection logic
 
@@ -204,7 +204,7 @@ Set `PUBLIC_DEMO=1` (the Render Blueprint does) when the app is reachable by any
 - The guided demo runs in a server thread, one run at a time, with a 20 s cooldown after each run. A second visitor watches the run in progress instead of starting another, and a closed browser tab cannot leave a fault behind. If another visitor's leak or corruption is still in place after 15 s, the demo clears it (anyone can, from the Chaos Lab or the Time Machine) and says so.
 - Leaked memory is released automatically after 5 minutes.
 - LLM-written reports (Groq or Gemini) are limited to one every 30 s and 30 per UTC day in total (`DEEPBELL_AI_REPORTS_PER_DAY`), because every visitor shares the one key; the budget is shared by both providers. Past a limit the report is written from the template and says why. The count is kept in memory, so a restart resets it.
-- Every response carries a Content-Security-Policy (scripts only from the app and two pinned, integrity-checked jsDelivr files; no inline script or style), `frame-ancestors 'none'`, `nosniff`, a referrer policy and, over HTTPS, HSTS. The interactive docs at `/docs` use a looser policy. See [SECURITY.md](SECURITY.md) for how to report a problem.
+- Every response carries a Content-Security-Policy (scripts only from the app and two pinned, integrity-checked jsDelivr files; no inline script or style), `frame-ancestors 'none'`, `nosniff`, a referrer policy and, over HTTPS, HSTS. The interactive docs at `/docs` use a looser policy. See [SECURITY.md](https://github.com/vishnuatgit/DeepBell/blob/main/SECURITY.md) for how to report a problem.
 
 The caps and cooldowns apply in every mode:
 
@@ -255,7 +255,7 @@ DeepBell serves its own metrics at `/metrics` (Prometheus text format; CPU and m
 docker compose -f monitoring/docker-compose.yml up --build
 ```
 
-Then open Grafana at http://localhost:3000 (the DeepBell dashboard is the home page, no login needed), Prometheus at http://localhost:9090 and DeepBell at http://localhost:8000. Inject a fault in the Chaos Lab and watch the graphs; incident openings and fault injections appear as red and orange annotation lines. Stop it with `docker compose -f monitoring/docker-compose.yml down`. This stack is for local use only: the public demo serves `/metrics` but runs no Prometheus or Grafana. Details: [docs/walkthroughs/01-prometheus-grafana.md](docs/walkthroughs/01-prometheus-grafana.md).
+Then open Grafana at http://localhost:3000 (the DeepBell dashboard is the home page, no login needed), Prometheus at http://localhost:9090 and DeepBell at http://localhost:8000. Inject a fault in the Chaos Lab and watch the graphs; incident openings and fault injections appear as red and orange annotation lines. Stop it with `docker compose -f monitoring/docker-compose.yml down`. This stack is for local use only: the public demo serves `/metrics` but runs no Prometheus or Grafana. Details: [docs/walkthroughs/01-prometheus-grafana.md](https://github.com/vishnuatgit/DeepBell/blob/main/docs/walkthroughs/01-prometheus-grafana.md).
 
 ## Tests
 
@@ -270,7 +270,7 @@ pytest -c pkg_tests/pytest.ini pkg_tests   # the installable library (see Use De
 
 ## Deploy on Render
 
-[`render.yaml`](render.yaml) is a Render Blueprint for a free Docker web service in the Singapore region, with `PUBLIC_DEMO=1` and a health check on `/healthz`.
+[`render.yaml`](https://github.com/vishnuatgit/DeepBell/blob/main/render.yaml) is a Render Blueprint for a free Docker web service in the Singapore region, with `PUBLIC_DEMO=1` and a health check on `/healthz`.
 
 1. Push the repository to GitHub.
 2. In the Render dashboard choose **New > Blueprint** and select the repository.
@@ -422,7 +422,7 @@ All timestamps in API responses are ISO-8601 in UTC; the UI shows them in the vi
 
 ## Contributing
 
-Fixes and ideas are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) has the ground rules, the setup and the checks to run. Report security problems privately, as [SECURITY.md](SECURITY.md) says.
+Fixes and ideas are welcome: [CONTRIBUTING.md](https://github.com/vishnuatgit/DeepBell/blob/main/CONTRIBUTING.md) has the ground rules, the setup and the checks to run. Report security problems privately, as [SECURITY.md](https://github.com/vishnuatgit/DeepBell/blob/main/SECURITY.md) says.
 
 ## Author
 
@@ -430,4 +430,4 @@ Built by Chandana Vishnu Jayanth · [Portfolio](https://vishnuatgit.github.io) �
 
 ## License
 
-[MIT](LICENSE) © 2026 Chandana Vishnu Jayanth
+[MIT](https://github.com/vishnuatgit/DeepBell/blob/main/LICENSE) © 2026 Chandana Vishnu Jayanth
