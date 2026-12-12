@@ -1,0 +1,6 @@
+-r target_app/requirements.in
+pytest==9.2.0
+pytest-cov==7.1.0
+httpx==0.29.0
+ruff==0.17.7
+pyyaml==6.0.4

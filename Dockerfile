@@ -1,6 +1,6 @@
 # DeepBell: one FastAPI process. It runs a single uvicorn worker on purpose: the watchdog,
 # the snapshot thread, open incidents and Chaos Lab state all live in that one process.
-FROM python:3.11-slim
+FROM python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -13,7 +13,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 COPY target_app/requirements.txt ./requirements.txt
-RUN pip install -r requirements.txt
+RUN pip install --require-hashes -r requirements.txt
 
 # Run as an unprivileged user; only /app/var (databases, snapshots, reports) is writable.
 RUN useradd --create-home --uid 10001 deepbell \

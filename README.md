@@ -49,7 +49,8 @@ The endpoints describe the process, so put the prefix behind your own auth or ne
 from deepbell import Detector
 
 detector = Detector()
-result = detector.observe(cpu_percent, memory_mb)  # result.opened / result.closed hold Incident objects
+# result.opened / result.closed hold Incident objects
+result = detector.observe(cpu_percent, memory_mb)
 ```
 
 `DetectorConfig` sets the thresholds (`cpu_min_delta`, `ram_min_delta_mb`, `open_after`, `close_after`, `train_window`, `refit_interval_sec`); the defaults are the demo's. Memory is bounded (a rolling sample window, 300 recent samples, 200 closed incidents). The library lives in [`src/deepbell/`](src/deepbell); the demo app in `target_app/` keeps its own copy of the same algorithm (see [CHANGELOG](CHANGELOG.md)). Releasing: [docs/releasing.md](docs/releasing.md).
@@ -259,13 +260,13 @@ Then open Grafana at http://localhost:3000 (the DeepBell dashboard is the home p
 ## Tests
 
 ```bash
-pip install -r target_app/requirements.txt -r requirements-dev.txt
+pip install -r requirements-dev.txt   # includes the app's own packages
 ruff check . && ruff format --check .
 pytest --cov=target_app
 pytest -c pkg_tests/pytest.ini pkg_tests   # the installable library (see Use DeepBell in your own app)
 ```
 
-227 tests (about 60 s without coverage), plus 15 for the `deepbell` library (`pytest -c pkg_tests/pytest.ini pkg_tests`). They use temporary directories, disable the background threads (or drive them with a fake clock) and replace the Groq and Gemini calls with stubs, so they never touch the network. They cover the detector (jitter, spikes, held leaks, baseline refresh, warm-up), incident timelines and measured times, the live pipeline through a whole incident (and a new fault right after one resolves), the incident statistics, report sources, wording per fault kind, linking and download, the guided demo end to end (with a fast fake watchdog), the status strip, snapshots (readability, contents, freshness) and rollback, corruption detection, public demo mode, fault caps, cooldowns and auto-release, the alert rules (validation, the pending, firing and resolved states with a fake clock, webhook limits), the likely-cause rules and the merged timeline, the `/metrics` output and the monitoring files, the OpenAPI tags and the main API endpoints. They also include the detection regression gate (about 11 s), the report faithfulness checker and its error-catching tests, the security headers, the LLM provider choice and the AI report limits. CI runs them on Python 3.11 and 3.12, lints with ruff, runs `pip-audit` on the runtime requirements, and builds and smoke-tests the Docker image. A browser check of the Content-Security-Policy (headless Edge over the DevTools protocol: every view, the guided demo, report rendering, no violations or console errors) was run by hand and is not part of CI.
+228 tests (about 60 s without coverage), plus 15 for the `deepbell` library (`pytest -c pkg_tests/pytest.ini pkg_tests`). They use temporary directories, disable the background threads (or drive them with a fake clock) and replace the Groq and Gemini calls with stubs, so they never touch the network. They cover the detector (jitter, spikes, held leaks, baseline refresh, warm-up), incident timelines and measured times, the live pipeline through a whole incident (and a new fault right after one resolves), the incident statistics, report sources, wording per fault kind, linking and download, the guided demo end to end (with a fast fake watchdog), the status strip, snapshots (readability, contents, freshness) and rollback, corruption detection, public demo mode, fault caps, cooldowns and auto-release, the alert rules (validation, the pending, firing and resolved states with a fake clock, webhook limits), the likely-cause rules and the merged timeline, the `/metrics` output and the monitoring files, the OpenAPI tags and the main API endpoints. They also include the detection regression gate (about 11 s), the report faithfulness checker and its error-catching tests, the security headers, the LLM provider choice and the AI report limits. CI runs them on Python 3.11 and 3.12, lints with ruff, runs `pip-audit` on the runtime requirements, and builds and smoke-tests the Docker image. A browser check of the Content-Security-Policy (headless Edge over the DevTools protocol: every view, the guided demo, report rendering, no violations or console errors) was run by hand and is not part of CI.
 
 ## Deploy on Render
 
