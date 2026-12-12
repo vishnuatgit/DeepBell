@@ -29,6 +29,6 @@ The live demo runs with `PUBLIC_DEMO=1`. In that mode:
 
 ## What the app sends on every response
 
-A Content-Security-Policy (scripts only from the app itself and two pinned, integrity-checked jsDelivr files; no inline script or style), `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, a restrictive `Permissions-Policy`, and `Strict-Transport-Security` over HTTPS. The interactive API docs at `/docs` and `/redoc` use a looser policy because FastAPI's own pages need inline script.
+A Content-Security-Policy (scripts only from the app itself and two pinned, integrity-checked jsDelivr files; no inline script or style), `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, a restrictive `Permissions-Policy`, and same-origin opener and resource policies (only the health check at `/healthz` can be loaded by other sites), and `Strict-Transport-Security` over HTTPS. The interactive API docs at `/docs` and `/redoc` use a looser policy because FastAPI's own pages need inline script.
 
-Dependencies are watched by Dependabot, and CI runs `pip-audit` on `target_app/requirements.txt`.
+Dependencies are locked by hash and the Docker base image by digest, GitHub Actions are pinned to commit SHAs, Dependabot watches them all, and CI runs `pip-audit` on `target_app/requirements.txt`. CodeQL, dependency review and OpenSSF Scorecard run on the repository.

@@ -46,7 +46,7 @@ Every user and system flow, with the functions involved, is in [process-flows.md
 
 ## 4. Testing
 
-`pytest --collect-only -q` (run in `.venv`) collects 227 tests (30 Nov 2026), plus 15 for the `deepbell` library in `pkg_tests/`. The grouping below is by test file, so each level is a judgement based on the [README](../README.md) test section and the file names.
+`pytest --collect-only -q` (run in `.venv`) collects 228 tests (12 Dec 2026), plus 15 for the `deepbell` library in `pkg_tests/`. The grouping below is by test file, so each level is a judgement based on the [README](../README.md) test section and the file names.
 
 | Level | What it covers | Where | Count |
 |---|---|---|---|
@@ -59,7 +59,7 @@ Every user and system flow, with the functions involved, is in [process-flows.md
 | Monitoring config | Prometheus and Grafana files | [test_monitoring_files.py](../tests/test_monitoring_files.py) | 4 |
 | Evaluation | Reliability benchmark and the CI detection gate (no false incidents; every fault detected and closed within 60 s) | [test_benchmark.py](../tests/test_benchmark.py) | 2 |
 | Evaluation | Report faithfulness checker: 30 template reports must pass every check, and each kind of planted error must be caught | [test_report_eval.py](../tests/test_report_eval.py) | 21 |
-| Security | Security headers and the CSP the dashboard runs under | [test_security.py](../tests/test_security.py) | 11 |
+| Security | Security headers and the CSP the dashboard runs under | [test_security.py](../tests/test_security.py) | 12 |
 | Security | Gemini limits on the public demo and the report cooldown | [test_abuse_limits.py](../tests/test_abuse_limits.py) | 5 |
 | Security | Report rendering only through DOMPurify, the JSON data block can't be broken out of, rate limits on transactions and rollback, strict file-name patterns, webhook schemes, unknown columns rejected, no caching of live answers | [test_appsec.py](../tests/test_appsec.py) | 21 |
 | Library | The `deepbell` package (detector, sampler, monitor, FastAPI integration) and its packaging | [pkg_tests](../pkg_tests), run with `pytest -c pkg_tests/pytest.ini pkg_tests` | 15, run separately |

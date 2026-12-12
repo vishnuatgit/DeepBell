@@ -1,14 +1,27 @@
 version: 2
 updates:
   - package-ecosystem: pip
-    directory: /target_app
+    directories: ["/", "/target_app"]
     schedule:
       interval: weekly
-  - package-ecosystem: pip
-    directory: /
-    schedule:
-      interval: weekly
+    groups:
+      python-dependencies:
+        patterns: ["*"]
+    ignore:
+      # These need Python 3.12; the app, the Dockerfile and CI also run on 3.11.
+      - dependency-name: "numpy"
+        versions: [">=2.5"]
+      - dependency-name: "scikit-learn"
+        versions: [">=1.10"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      # Only refresh the pinned 3.11-slim digest; moving Python versions is a deliberate change.
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]

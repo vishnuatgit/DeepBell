@@ -43,7 +43,9 @@ DOCS_CSP = "; ".join(
     ]
 )
 DOCS_PATHS = ("/docs", "/redoc")
-HSTS = "max-age=31536000"
+HSTS = "max-age=31536000; includeSubDomains"
+# The health check says only that the app is up, so other sites (the portfolio) may ping it.
+OPEN_TO_OTHER_SITES = ("/healthz",)
 
 
 def is_https(scope: dict, headers: dict[bytes, bytes]) -> bool:
@@ -68,7 +70,13 @@ class SecurityHeadersMiddleware:
             b"content-security-policy": (DOCS_CSP if docs else CSP).encode(),
             b"x-content-type-options": b"nosniff",
             b"referrer-policy": b"strict-origin-when-cross-origin",
-            b"permissions-policy": b"camera=(), microphone=(), geolocation=()",
+            b"permissions-policy": b"camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+            b"x-frame-options": b"DENY",
+            b"cross-origin-opener-policy": b"same-origin",
+            b"cross-origin-resource-policy": (
+                b"cross-origin" if scope["path"] in OPEN_TO_OTHER_SITES else b"same-origin"
+            ),
+            b"x-permitted-cross-domain-policies": b"none",
         }
         if is_https(scope, request_headers):
             extra[b"strict-transport-security"] = HSTS.encode()

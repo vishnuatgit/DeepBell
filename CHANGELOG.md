@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+Demo app and repository only; the `deepbell` package is unchanged.
+
+- More security headers: `X-Frame-Options`, and same-origin opener and resource policies, on every response; HSTS covers subdomains. `/healthz` stays loadable from other sites.
+- Every package, including indirect ones, is locked by hash (`requirements.in` to `requirements.txt`); the Docker image and CI refuse any file that doesn't match. The base image is pinned by digest.
+- CI actions are pinned to commit SHAs; dependency review and OpenSSF Scorecard run on the repository.
+- Dependency updates: fastapi 0.168.0, uvicorn 0.56.0, langchain-core 1.9.4, langchain-google-genai 4.6.0; pytest 9.2.0, httpx 0.29.0 and ruff 0.17.7 (dev).
+
 ## 0.1.0 (2026-11-29)
 
 First installable release: the `deepbell` PyPI package, a small library for FastAPI self-monitoring.

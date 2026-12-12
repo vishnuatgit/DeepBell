@@ -9,6 +9,9 @@ from deepbell import security
 ALWAYS = {
     "x-content-type-options": "nosniff",
     "referrer-policy": "strict-origin-when-cross-origin",
+    "x-frame-options": "DENY",
+    "cross-origin-opener-policy": "same-origin",
+    "x-permitted-cross-domain-policies": "none",
 }
 
 
@@ -20,6 +23,15 @@ def test_every_response_has_the_headers(client, path):
     csp = r.headers["content-security-policy"]
     assert "frame-ancestors 'none'" in csp and "object-src 'none'" in csp
     assert "base-uri 'none'" in csp
+
+
+def test_only_the_health_check_loads_on_other_sites(client):
+    def policy(path):
+        return client.get(path).headers["cross-origin-resource-policy"]
+
+    assert policy("/healthz") == "cross-origin"
+    for path in ("/", "/api/status", "/static/app.js", "/nope"):
+        assert policy(path) == "same-origin", path
 
 
 def test_error_and_post_responses_have_them_too(client):
