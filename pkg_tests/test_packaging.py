@@ -14,7 +14,7 @@ PYPROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 
 def test_metadata():
     p = PYPROJECT["project"]
-    assert p["name"] == "deepbell" and p["version"] == "0.1.0"
+    assert p["name"] == "deepbell" and p["version"] == "0.1.1"
     assert p["license"] == "MIT" and p["requires-python"] == ">=3.11"
     deps = " ".join(p["dependencies"])
     assert all(name in deps for name in ("psutil", "numpy", "scikit-learn"))
@@ -38,7 +38,7 @@ def test_wheel_ships_only_the_library(tmp_path):
         "print(b.build_wheel(sys.argv[1], config_settings={'--build-option': []}))"
     )
     subprocess.run([sys.executable, "-c", code, str(out)], cwd=ROOT, check=True)
-    (wheel,) = out.glob("deepbell-0.1.0-*.whl")
+    (wheel,) = out.glob("deepbell-0.1.1-*.whl")
     names = zipfile.ZipFile(wheel).namelist()
     code_files = [n for n in names if ".dist-info/" not in n]
     assert sorted(code_files) == [

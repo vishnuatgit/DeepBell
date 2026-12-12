@@ -9,7 +9,7 @@ from .incident import Incident
 from .monitor import Monitor
 from .sampler import Sample, Sampler
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 __all__ = [
     "Detector",
     "DetectorConfig",
