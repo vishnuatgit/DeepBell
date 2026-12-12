@@ -420,6 +420,10 @@ All timestamps in API responses are ISO-8601 in UTC; the UI shows them in the vi
 - Times to detect and recover are measured on injected faults in this lab and say nothing about a production system.
 - The likely cause is a heuristic: it only knows about injected faults, CPU, memory and alerts, and it can say "unknown". Alert rules are read at startup (edit the file and restart), and a failed webhook post is logged, not retried.
 
+## Contributing
+
+Fixes and ideas are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) has the ground rules, the setup and the checks to run. Report security problems privately, as [SECURITY.md](SECURITY.md) says.
+
 ## Author
 
 Built by Chandana Vishnu Jayanth · [Portfolio](https://vishnuatgit.github.io) · [Case study](https://vishnuatgit.github.io/projects/deepbell.html) ([PDF](https://vishnuatgit.github.io/pdf/deepbell-case-study.pdf))
